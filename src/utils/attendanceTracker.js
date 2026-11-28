@@ -1,5 +1,11 @@
+/**
+ * Attendance projection utilities.
+ * Computes the active semester's working-day window from `calendar.json`
+ * and calculates "what-if" attendance buffers and end-of-semester projections.
+ */
 import calendarData from '../../calendar.json';
 
+/** Parses a `DD.MM.YYYY` calendar string into a local Date object. */
 function parseCalDate(dateStr) {
   if (!dateStr) return null;
   const parts = dateStr.trim().split('.');
@@ -83,6 +89,10 @@ export function getSemesterAttendanceWindow(referenceDate = new Date()) {
   return active;
 }
 
+/**
+ * Projects current, immediate "what-if", and end-of-semester attendance percentages.
+ * Assumes 5 lecture hours per remaining working day.
+ */
 export function computeOverallProjection({
   currentPresent,
   currentTotal,

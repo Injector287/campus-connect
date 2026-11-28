@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Live "Current Period" banner widget.
+ * Polls the current clock every second, resolves today's day order from `calendar.json`,
+ * and highlights the active lecture period or break from `/api/timetable`.
+ */
 import { useState, useEffect } from 'react';
 import useSWR from 'swr';
 import { fetcher } from '@/utils/fetcher';

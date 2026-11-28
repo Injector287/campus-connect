@@ -1,3 +1,7 @@
+/**
+ * `GET /api/library`
+ * Returns cached library books in hand, borrowing history, and fine details.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

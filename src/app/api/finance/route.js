@@ -1,3 +1,8 @@
+/**
+ * `GET /api/finance`
+ * Returns cached fee dues, paid history, and online payment acknowledgements.
+ * Supports `?force=true` foreground refresh and background stale-while-revalidate syncing.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

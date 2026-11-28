@@ -1,3 +1,8 @@
+/**
+ * `/api/admin/announcements` (Admin-only)
+ * - `GET`: Lists all announcements newest-first.
+ * - `POST`: Publishes a new announcement with optional `targetRole` ("ALL", "USER", "ADMIN").
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

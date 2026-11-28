@@ -1,3 +1,7 @@
+/**
+ * `POST /api/profile/nav`
+ * Persists the user's customized mobile bottom navigation bar item order as a JSON string.
+ */
 import { NextResponse } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';
 import { db } from '@/lib/db';

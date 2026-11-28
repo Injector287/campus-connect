@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Admin User & Access Control Page (`/admin/users`).
+ * Supports toggling global `ACCESS_MODE` (BLACKLIST vs WHITELIST), pre-registering users,
+ * promoting/demoting roles, banning/approving accounts, forcing logouts, and deleting users.
+ */
 import { useState } from 'react';
 import useSWR from 'swr';
 import { fetcher } from '@/utils/fetcher';

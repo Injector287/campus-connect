@@ -1,3 +1,8 @@
+/**
+ * `/api/suggestions`
+ * - `GET`: Lists all feedback/suggestions submitted by the authenticated user.
+ * - `POST`: Creates a new suggestion record linked to the user.
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { normalizeUsername } from '@/utils/auth';

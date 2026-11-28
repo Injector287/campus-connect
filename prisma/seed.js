@@ -1,7 +1,12 @@
+/**
+ * Database seed script (`npx prisma db seed`).
+ * Ensures a default administrator account exists in the database.
+ */
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 async function main() {
+  // Upsert the primary admin user so re-running the seed is idempotent.
   const user = await prisma.user.upsert({
     where: { registerNum: '25-UCS-003' },
     update: {

@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * Attendance Page (`/dashboard/attendance`).
+ * Features three URL-synced tabs: Hour-Wise daily grid, Subject-Wise breakdown,
+ * and an interactive Attendance Tracker / "What-If" projection calculator.
+ */
 import { useState, useEffect } from 'react';
 import useSWR from 'swr';
 import { useTabState } from '@/hooks/useTabState';

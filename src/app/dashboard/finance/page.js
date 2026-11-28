@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * Finance & Fees Page (`/dashboard/finance`).
+ * Displays pending fee dues (with resolved calendar due dates), paid fee history,
+ * and online payment acknowledgements with printable receipt support.
+ */
 import { useState, useEffect } from 'react'
 import useSWR from 'swr'
 import { useRouter } from 'next/navigation'

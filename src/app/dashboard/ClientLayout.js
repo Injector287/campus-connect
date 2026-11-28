@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Dashboard Client Shell (`/dashboard/*`).
+ * Renders the desktop sidebar, mobile bottom-nav (with drag-and-drop customization),
+ * mobile drawer, and keeps the Calendar component mounted across tab switches.
+ */
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useState, useEffect, Suspense, useRef } from 'react'

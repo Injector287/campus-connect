@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Client shell for the Admin Console (`/admin/*`).
+ * Guards access by redirecting non-ADMIN users back to `/dashboard` and provides
+ * the desktop sidebar, mobile drawer, and logout action.
+ */
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useState, useEffect, Suspense } from 'react'

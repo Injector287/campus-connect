@@ -1,5 +1,6 @@
 'use client';
 
+/** Loading skeleton displayed while `/admin/*` route segments suspend. */
 export default function AdminLoading() {
     return (
       <div className="layout-wrapper" style={{ position: 'relative', display: 'flex' }}>

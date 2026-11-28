@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Root Login Page (`/`).
+ * Authenticates against `/api/login`, optionally stores credentials in `localStorage.erp_sessions`
+ * when "Stay logged in" is checked, and redirects authenticated users to `/dashboard`.
+ */
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import SkeletonPage from '@/components/SkeletonPage';

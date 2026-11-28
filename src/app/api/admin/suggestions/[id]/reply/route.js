@@ -1,3 +1,7 @@
+/**
+ * `POST /api/admin/suggestions/[id]/reply` (Admin-only)
+ * Saves an `adminReply` and `repliedAt` timestamp on a user suggestion.
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

@@ -1,3 +1,7 @@
+/**
+ * Next.js Web App Manifest generator (`/manifest.webmanifest`).
+ * Configures PWA installability, theme colors, and app icons for Flow.
+ */
 export default function manifest() {
   return {
     name: 'Flow',

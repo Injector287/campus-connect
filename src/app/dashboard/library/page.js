@@ -1,4 +1,9 @@
 'use client'
+
+/**
+ * Library Page (`/dashboard/library`).
+ * Displays books currently in hand, borrowing history, and library fine records.
+ */
 import { useEffect } from 'react';
 
 import { useState } from 'react'

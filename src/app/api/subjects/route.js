@@ -1,3 +1,7 @@
+/**
+ * `GET /api/subjects`
+ * Returns cached enrolled subjects grouped by course category, with faculty and credit metadata.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

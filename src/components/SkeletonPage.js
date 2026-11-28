@@ -1,3 +1,4 @@
+/** Generic animated skeleton placeholder used while dashboard/admin pages load. */
 export default function SkeletonPage() {
   return (
     <main className="main-container animate-slide-up" style={{ justifyContent: 'flex-start' }}>

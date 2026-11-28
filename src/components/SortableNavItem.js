@@ -1,3 +1,7 @@
+/**
+ * Draggable mobile navigation item powered by `@dnd-kit/sortable`.
+ * Used in the mobile bottom-nav customization modal inside `ClientLayout`.
+ */
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';

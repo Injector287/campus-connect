@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * Grades & Exam Results Page (`/dashboard/grades`).
+ * Displays expandable component-wise internal marks and semester exam results
+ * with total/acquired/remaining credit summaries.
+ */
 import { useEffect } from 'react';
 
 import React, { useState } from 'react'

@@ -1,3 +1,8 @@
+/**
+ * Dashboard Server Layout (`/dashboard/*`).
+ * Reads the user's saved `mobileNav` preferences from Prisma on the server
+ * and passes them as `initialMobileNav` to `ClientLayout` to prevent layout shift.
+ */
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db';
 import ClientLayout from './ClientLayout';

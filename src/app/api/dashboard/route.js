@@ -1,3 +1,9 @@
+/**
+ * `GET /api/dashboard`
+ * Returns cached attendance & outreach stats for the authenticated user.
+ * Uses `getCacheStatus` + Next.js `after()` for stale-while-revalidate background syncing,
+ * or performs a blocking foreground sync when `?force=true` or no cache exists.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

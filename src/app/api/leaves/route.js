@@ -1,3 +1,9 @@
+/**
+ * `/api/leaves`
+ * - `GET`: Returns cached leave application history (with background stale-while-revalidate sync).
+ * - `POST`: Submits a leave application form to the ERP (`printLeaveApplication.jsp`) and
+ *   streams back the generated PDF or HTML confirmation.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { fetchWithReauth } from '@/utils/erpFetch';

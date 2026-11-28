@@ -1,3 +1,8 @@
+/**
+ * `GET /api/finance/pay`
+ * Redirects the user directly to the Loyola ERP fee payment page with an active
+ * `;jsessionid=...` path parameter so Tomcat preserves their authenticated session.
+ */
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { decrypt } from '@/utils/crypto';

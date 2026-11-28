@@ -1,3 +1,7 @@
+/**
+ * `GET /api/admin/users?page=1&limit=50` (Admin-only)
+ * Returns a paginated list of users sorted by `registerNum` (excluding passwords/caches).
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

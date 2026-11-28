@@ -1,3 +1,12 @@
+/**
+ * Determines whether a cached ERP section should be re-synchronized.
+ * Enforces a 5-minute cooldown on forced refreshes and uses IST college hours
+ * (8:15 AM - 6:30 PM) to decide automatic background refresh intervals.
+ *
+ * @param {Date | null} lastSyncDate - Timestamp of the last successful sync.
+ * @param {boolean} [force=false] - Whether the user explicitly requested a refresh.
+ * @returns {{ shouldSync: boolean, reason: string, cooldownRemaining?: number }}
+ */
 export function getCacheStatus(lastSyncDate, force = false) {
   if (!lastSyncDate) {
     return { shouldSync: true, reason: 'No previous sync' };
@@ -6,8 +15,8 @@ export function getCacheStatus(lastSyncDate, force = false) {
   const now = new Date();
   const diffMinutes = (now.getTime() - lastSyncDate.getTime()) / (1000 * 60);
 
-  // Hard cooldown for forced refreshes (anti-spam) — temporarily disabled (was 5)
-  const COOLDOWN_MINUTES = 0;
+  // Hard cooldown for forced refreshes (anti-spam)
+  const COOLDOWN_MINUTES = 5;
   const cooldownRemaining = Math.max(0, Math.ceil(COOLDOWN_MINUTES - diffMinutes));
 
   if (force) {

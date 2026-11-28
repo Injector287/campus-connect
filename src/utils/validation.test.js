@@ -1,3 +1,4 @@
+// Unit tests for input validation helpers (`src/utils/validation.js`).
 import { describe, it, expect } from 'vitest';
 import { sanitizeString, sanitizeNumber, sanitizeEmail } from './validation';
 

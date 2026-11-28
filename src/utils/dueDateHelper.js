@@ -1,5 +1,11 @@
+/**
+ * Fee due-date resolver.
+ * Maps ERP "Fee Due Starts From" dates to the actual "last date without fine"
+ * published in `calendar.json` for exam and semester fees.
+ */
 import calendarData from '../../calendar.json';
 
+/** Parses a `DD/MM/YYYY`, `DD-MM-YYYY`, or `DD.MM.YYYY` date string. */
 function parseDateValue(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return null;
   const clean = dateStr.trim().replace(/[\/\s.]+/g, '-');

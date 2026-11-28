@@ -1,3 +1,7 @@
+/**
+ * `GET /api/admin/suggestions` (Admin-only)
+ * Lists all user-submitted suggestions with each author's `registerNum`.
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

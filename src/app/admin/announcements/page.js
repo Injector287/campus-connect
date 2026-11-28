@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Admin Announcements Management Page (`/admin/announcements`).
+ * Allows administrators to publish targeted announcements (`ALL`, `USER`, `ADMIN`)
+ * and delete existing announcements.
+ */
 import { useEffect, useState } from 'react';
 import SkeletonPage from '@/components/SkeletonPage';
 

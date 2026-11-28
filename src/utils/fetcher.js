@@ -1,3 +1,11 @@
+/**
+ * Client-side SWR fetcher with automatic 401 session recovery.
+ * If an API call returns 401, attempts to re-authenticate using the most recent
+ * saved session in `localStorage.erp_sessions` before retrying once.
+ *
+ * @param {string} url - API endpoint to fetch.
+ * @returns {Promise<any>} Parsed JSON response.
+ */
 export const fetcher = async (url) => {
   let res = await fetch(url)
   

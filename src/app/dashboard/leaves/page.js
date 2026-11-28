@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Leave Application Page (`/dashboard/leaves`).
+ * Allows students to submit CL/ML/OD leave applications to the ERP
+ * and view/print the generated leave application PDF or confirmation.
+ */
 import { useState, useEffect } from 'react'
 
 export default function LeaveApplicationPage() {

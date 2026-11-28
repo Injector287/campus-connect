@@ -1,4 +1,10 @@
 'use client';
+
+/**
+ * Dashboard Home Page (`/dashboard`).
+ * Aggregates today's schedule/day-order, live attendance summary, weather forecast,
+ * fee/library reminders, and quick links to all student ERP modules.
+ */
 import { useState, useEffect, useRef } from 'react';
 import useSWR from 'swr';
 import { useRouter } from 'next/navigation';

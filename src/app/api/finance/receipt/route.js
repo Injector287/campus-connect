@@ -1,3 +1,8 @@
+/**
+ * `GET /api/finance/receipt?url=...`
+ * Proxies an ERP payment receipt/acknowledgement page, injects a `<base>` tag
+ * for relative ERP assets, and triggers `window.print()` on load for HTML receipts.
+ */
 import { NextResponse } from 'next/server';
 import { fetchWithReauth } from '@/utils/erpFetch';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

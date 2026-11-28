@@ -1,3 +1,9 @@
+/**
+ * `POST /api/login`
+ * Authenticates a student/admin against the Loyola College ERP, enforces
+ * global WHITELIST/BLACKLIST access rules, sets HttpOnly session cookies,
+ * and stores encrypted credentials in Prisma for background re-auth.
+ */
 import { NextResponse } from 'next/server';
 import axios from 'axios';
 import { wrapper } from 'axios-cookiejar-support';

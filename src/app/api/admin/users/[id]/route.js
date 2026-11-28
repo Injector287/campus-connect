@@ -1,3 +1,8 @@
+/**
+ * `/api/admin/users/[id]` (Admin-only)
+ * - `PATCH`: Updates user `role`, `status`, or increments `sessionVersion` (`forceLogout: true`).
+ * - `DELETE`: Deletes a user (protects self and primary admin `25-UCS-003`).
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

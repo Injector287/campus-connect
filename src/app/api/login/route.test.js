@@ -1,3 +1,4 @@
+// Unit tests for `POST /api/login` (`src/app/api/login/route.js`).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from './route';
 import { db } from '@/lib/db';

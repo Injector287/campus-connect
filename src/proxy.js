@@ -1,5 +1,12 @@
 import { NextResponse } from 'next/server';
 
+/**
+ * Next.js edge/request proxy handler for `/`.
+ * Automatically redirects authenticated users from the login page to `/dashboard`.
+ *
+ * @param {import('next/server').NextRequest} request
+ * @returns {NextResponse}
+ */
 export function proxy(request) {
   const url = request.nextUrl;
   

@@ -8,6 +8,13 @@ const ENCRYPTION_KEY = process.env.ERP_ENCRYPTION_KEY
 
 const IV_LENGTH = 16; // For AES, this is always 16
 
+/**
+ * Encrypts a plaintext string using AES-256-CBC with a random 16-byte IV.
+ * Output format: `<iv_hex>:<ciphertext_hex>`.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
 export function encrypt(text) {
     if (!text) return text;
     const iv = crypto.randomBytes(IV_LENGTH);
@@ -17,6 +24,13 @@ export function encrypt(text) {
     return iv.toString('hex') + ':' + encrypted.toString('hex');
 }
 
+/**
+ * Decrypts an AES-256-CBC string formatted as `<iv_hex>:<ciphertext_hex>`.
+ * Returns `null` if decryption fails (e.g. wrong key or malformed input).
+ *
+ * @param {string} text
+ * @returns {string | null}
+ */
 export function decrypt(text) {
     if (!text) return text;
     try {

@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * User Suggestions Page (`/dashboard/suggestions`).
+ * Enables students to submit feedback/bug reports and view administrator replies.
+ */
 import { useState, useRef, useEffect } from 'react';
 import useSWR from 'swr';
 import { fetcher } from '@/utils/fetcher';

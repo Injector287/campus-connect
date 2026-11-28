@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 
-
+/**
+ * Normalizes a Loyola register number into canonical `YY-DDD-RRR` uppercase format
+ * (e.g. `25ucs003` -> `25-UCS-003`). Returns trimmed uppercase string if it doesn't match.
+ *
+ * @param {string} username
+ * @returns {string}
+ */
 export function normalizeUsername(username) {
   if (typeof username !== 'string') return '';
   let str = username.trim().toUpperCase().replace(/[- ]/g, '');
@@ -15,6 +21,14 @@ export function normalizeUsername(username) {
 
 import { db } from '@/lib/db';
 
+/**
+ * Validates that the incoming request has a non-revoked, authorized session.
+ * Checks DB existence, global `ACCESS_MODE` (WHITELIST vs BLACKLIST), user status,
+ * and `sessionVersion` cookie parity.
+ *
+ * @param {import('next/server').NextRequest} request
+ * @returns {Promise<boolean>}
+ */
 export async function hasValidWhitelistedSession(request) {
   const username = normalizeUsername(request.cookies.get('ERP_USERNAME')?.value);
   const version = request.cookies.get('ERP_AUTH_VERSION')?.value;
@@ -54,6 +68,12 @@ export async function hasValidWhitelistedSession(request) {
   }
 }
 
+/**
+ * Expires all ERP authentication cookies on the given NextResponse.
+ *
+ * @param {NextResponse} response
+ * @returns {NextResponse}
+ */
 export function clearAuthCookies(response) {
   const expiredCookie = { value: '', expires: new Date(0), path: '/' };
 
@@ -65,6 +85,12 @@ export function clearAuthCookies(response) {
   return response;
 }
 
+/**
+ * Returns a 401 JSON response with all authentication cookies cleared.
+ *
+ * @param {string} [message='Access denied.']
+ * @returns {NextResponse}
+ */
 export function unauthorizedResponse(message = 'Access denied.') {
   return clearAuthCookies(NextResponse.json({ error: message }, { status: 401 }));
 }

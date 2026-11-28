@@ -1,3 +1,7 @@
+/**
+ * `GET /api/announcements`
+ * Returns all admin-published announcements ordered newest-first for authenticated users.
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { hasValidWhitelistedSession } from '@/utils/auth';

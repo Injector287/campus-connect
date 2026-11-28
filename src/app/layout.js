@@ -1,3 +1,4 @@
+// Root Next.js App Router layout: loads global styles, PWA metadata, and viewport settings.
 import './globals.css'
 
 export const metadata = {

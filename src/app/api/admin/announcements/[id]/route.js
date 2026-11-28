@@ -1,3 +1,7 @@
+/**
+ * `DELETE /api/admin/announcements/[id]` (Admin-only)
+ * Deletes an announcement by ID.
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

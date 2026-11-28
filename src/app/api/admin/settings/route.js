@@ -1,3 +1,8 @@
+/**
+ * `/api/admin/settings` (Admin-only)
+ * - `GET`: Returns all key-value `Setting` rows as a flat JSON object.
+ * - `POST`: Upserts a validated `key`/`value` pair (e.g. `ACCESS_MODE`).
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

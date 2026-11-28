@@ -1,5 +1,17 @@
+/**
+ * Cheerio-based HTML parsers for Loyola College ERP `.jsp` pages.
+ * Transforms legacy HTML tables and hidden inputs into structured JSON objects.
+ */
 import * as cheerio from 'cheerio';
 
+/**
+ * Parses overall attendance stats, hour-by-hour daily logs, outreach attendance,
+ * and subject-wise attendance from the ERP attendance report pages.
+ *
+ * @param {string} hourWiseHtml - HTML from `studentHourWiseAttendance.jsp`.
+ * @param {string} subjHtml - HTML from `studentSubjectWiseAttendance.jsp`.
+ * @returns {{ stats: Object, allDays: Array, subjectWise: Array, outreachData: Object|null, hasODColumn: boolean }}
+ */
 export function parseDashboard(hourWiseHtml, subjHtml) {
     // 1. Parse Hour Wise Attendance
     const $ = cheerio.load(hourWiseHtml);
@@ -126,6 +138,14 @@ export function parseDashboard(hourWiseHtml, subjHtml) {
     return { stats, allDays, subjectWise, outreachData, hasODColumn };
 }
 
+/**
+ * Parses fee dues, paid fee history, and online payment acknowledgements.
+ *
+ * @param {string} dueHtml - HTML from `studentFeeDueDetails.jsp`.
+ * @param {string} paidHtml - HTML from `studentFinanceDetails.jsp`.
+ * @param {string} txHtml - HTML from `studentOnlinePaymentAcknowledgements.jsp`.
+ * @returns {{ due: { status: string, data: Array }, history: Array, transactions: Array }}
+ */
 export function parseFinance(dueHtml, paidHtml, txHtml) {
     const parseTables = (html) => {
         const $ = cheerio.load(html);

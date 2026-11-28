@@ -1,3 +1,7 @@
+/**
+ * `GET /api/profile`
+ * Returns the user's cached student profile (including base64 photo), role, and `mobileNav` preferences.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

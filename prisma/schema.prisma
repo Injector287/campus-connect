@@ -1,3 +1,7 @@
+// Prisma ORM schema for the ERP Portal.
+// Supports both PostgreSQL (Neon serverless in production) and SQLite (local dev)
+// via `npm run use-postgres` / `npm run use-sqlite`.
+
 generator client {
   provider        = "prisma-client-js"
   // previewFeatures = ["driverAdapters"]
@@ -8,10 +12,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// Registered student/admin account, sync timestamps, and JSON-serialized ERP section caches.
 model User {
   id              String   @id @default(uuid())
   registerNum     String   @unique
-  password        String
+  password        String   // AES-256-CBC encrypted ERP password
   lastSyncDashboard DateTime?
   lastSyncFinance   DateTime?
   lastSyncGrades    DateTime?
@@ -23,10 +28,10 @@ model User {
   // Admin & Rate Limit
   role            String   @default("USER") // "USER" or "ADMIN"
   status          String   @default("ACTIVE") // "ACTIVE", "BLACKLISTED", "WHITELISTED"
-  sessionVersion  Int      @default(1)
+  sessionVersion  Int      @default(1) // Incremented to invalidate existing session cookies
   
   // Customization
-  mobileNav       String?
+  mobileNav       String?  // JSON array of user-customized mobile bottom-nav item keys
 
   
   // JSON blobs to cache the data for each section
@@ -44,6 +49,7 @@ model User {
   subjectAliases  SubjectAlias[]
 }
 
+// Per-user custom short names/aliases for subject codes or titles.
 model SubjectAlias {
   id        String   @id @default(uuid())
   userId    String
@@ -55,6 +61,7 @@ model SubjectAlias {
   @@unique([userId, subject])
 }
 
+// Individual student's timetable entry for a given day order (1-6) and period (1-5).
 model UserTimetable {
   id        String   @id @default(uuid())
   userId    String
@@ -69,13 +76,14 @@ model UserTimetable {
   @@index([classId, dayOrder, period]) 
 }
 
+// Crowdsourced class-wide timetable consensus aggregated from UserTimetable entries.
 model ClassTimetable {
   id             String   @id @default(uuid())
   classId        String
   dayOrder       String
   period         String
   subject        String
-  consensusCount Int
+  consensusCount Int      // Number of students in the class who reported this subject
   updatedAt      DateTime @updatedAt
 
   @@unique([classId, dayOrder, period])
@@ -83,6 +91,7 @@ model ClassTimetable {
 
 
 
+// Global key-value application settings (e.g., maintenance mode, cache TTL, proxy config).
 model Setting {
   id           String   @id @default(uuid())
   key          String   @unique
@@ -90,6 +99,7 @@ model Setting {
   updatedAt    DateTime @updatedAt
 }
 
+// Admin-published announcements targeted at all users, students, or admins.
 model Announcement {
   id           String   @id @default(uuid())
   title        String
@@ -98,6 +108,7 @@ model Announcement {
   createdAt    DateTime @default(now())
 }
 
+// User-submitted feedback/suggestions with optional administrator reply.
 model Suggestion {
   id           String   @id @default(uuid())
   userId       String

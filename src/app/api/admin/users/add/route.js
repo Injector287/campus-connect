@@ -1,3 +1,7 @@
+/**
+ * `POST /api/admin/users/add` (Admin-only)
+ * Pre-registers an `APPROVED` user by register number (useful in WHITELIST mode).
+ */
 import { NextResponse } from 'next/server';
 import { db as prisma } from '@/lib/db';
 import { checkAdmin } from '@/utils/adminAuth';

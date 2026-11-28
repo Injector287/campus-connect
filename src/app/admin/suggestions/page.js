@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Admin Suggestions Page (`/admin/suggestions`).
+ * Displays pending and solved user feedback submissions and allows admins to post or edit replies.
+ */
 import { useState } from 'react';
 import useSWR from 'swr';
 import { fetcher } from '@/utils/fetcher';

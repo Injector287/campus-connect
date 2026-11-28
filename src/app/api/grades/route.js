@@ -1,3 +1,8 @@
+/**
+ * `GET /api/grades`
+ * Returns cached internal marks, semester exam results, and credit summary.
+ * Supports `?force=true` foreground refresh and background stale-while-revalidate syncing.
+ */
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';

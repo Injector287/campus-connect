@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * Interactive Academic Calendar & Timetable Component.
+ * Displays monthly working-day / holiday / exam events from `calendar.json`
+ * and a dynamic 6-day-order x 5-period timetable with inline/bulk editing and subject aliases.
+ */
 import React, { useState, useMemo, useEffect, useLayoutEffect } from 'react';
 import { usePathname } from 'next/navigation';
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;

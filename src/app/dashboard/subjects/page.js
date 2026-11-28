@@ -1,4 +1,9 @@
 'use client'
+
+/**
+ * Enrolled Subjects Page (`/dashboard/subjects`).
+ * Lists subjects grouped by category with semester color badges, credits, and faculty modal.
+ */
 import { useEffect } from 'react';
 
 import { useState } from 'react'
@@ -264,9 +269,20 @@ export default function SubjectsPage() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '1rem'
+            padding: '1rem',
+            animation: 'facultyFadeIn 0.18s ease-out'
           }}
         >
+          <style>{`
+            @keyframes facultyFadeIn {
+              from { opacity: 0; }
+              to { opacity: 1; }
+            }
+            @keyframes facultyPopIn {
+              from { opacity: 0; transform: scale(0.94) translateY(8px); }
+              to { opacity: 1; transform: scale(1) translateY(0); }
+            }
+          `}</style>
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -276,7 +292,8 @@ export default function SubjectsPage() {
               border: '1px solid rgba(255, 255, 255, 0.12)',
               borderRadius: '18px',
               boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
-              overflow: 'hidden'
+              overflow: 'hidden',
+              animation: 'facultyPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
             }}
           >
             <div style={{

@@ -1,3 +1,9 @@
+/**
+ * `/api/timetable`
+ * - `GET`: Merges default timetable, crowdsourced `ClassTimetable` consensus, personal `UserTimetable`
+ *   overrides, `SubjectAlias` mappings, and Shift I/II period timings.
+ * - `POST`: Handles `override`, `bulk_override`, and `sync` actions, and triggers the consensus engine.
+ */
 import { NextResponse } from 'next/server';
 import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';
 import { db } from '@/lib/db';

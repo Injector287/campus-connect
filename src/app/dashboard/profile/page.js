@@ -1,4 +1,9 @@
 'use client'
+
+/**
+ * Student Profile Page (`/dashboard/profile`).
+ * Displays the student's ERP photo, department number, URN, course, section, and contact info.
+ */
 import { useEffect } from 'react';
 
 import useSWR from 'swr'

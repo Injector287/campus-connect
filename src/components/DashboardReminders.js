@@ -1,5 +1,9 @@
 'use client';
+/**
+ * Reminder hooks and portal UI for upcoming/overdue fee dues and library book returns.
+ */
 import { useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { fetcher } from '@/utils/fetcher';
@@ -107,9 +111,9 @@ export function useReminders() {
 export default function DashboardReminders({ isOpen, onClose }) {
     const reminders = useReminders();
 
-    if (!isOpen) return null;
+    if (!isOpen || typeof document === 'undefined') return null;
 
-    return (
+    return createPortal(
         <div
             onClick={onClose}
             style={{
@@ -121,9 +125,20 @@ export default function DashboardReminders({ isOpen, onClose }) {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '1rem'
+                padding: '1rem',
+                animation: 'modalFadeIn 0.18s ease-out'
             }}
         >
+            <style>{`
+                @keyframes modalFadeIn {
+                    from { opacity: 0; }
+                    to { opacity: 1; }
+                }
+                @keyframes modalPopIn {
+                    from { opacity: 0; transform: scale(0.94) translateY(8px); }
+                    to { opacity: 1; transform: scale(1) translateY(0); }
+                }
+            `}</style>
             <div
                 onClick={(e) => e.stopPropagation()}
                 style={{
@@ -136,7 +151,8 @@ export default function DashboardReminders({ isOpen, onClose }) {
                     boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
                     overflow: 'hidden',
                     display: 'flex',
-                    flexDirection: 'column'
+                    flexDirection: 'column',
+                    animation: 'modalPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
                 }}
             >
                 <div style={{
@@ -241,6 +257,7 @@ export default function DashboardReminders({ isOpen, onClose }) {
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

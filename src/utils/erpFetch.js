@@ -1,3 +1,7 @@
+/**
+ * Low-level HTTP client for the Loyola College ERP (`erp.loyolacollege.edu`).
+ * Handles automated CAPTCHA-assisted login and transparent session re-authentication.
+ */
 import axios from 'axios';
 import { wrapper } from 'axios-cookiejar-support';
 import { CookieJar } from 'tough-cookie';
@@ -6,6 +10,14 @@ import { db } from '@/lib/db';
 
 const BASE_URL = 'https://erp.loyolacollege.edu';
 
+/**
+ * Authenticates against the Loyola ERP login form using an isolated cookie jar
+ * and returns a fresh `JSESSIONID` cookie value.
+ *
+ * @param {string} username - Normalized register number.
+ * @param {string} password - Plaintext ERP password.
+ * @returns {Promise<string>} Fresh `JSESSIONID` token.
+ */
 export async function loginToERP(username, password) {
     const jar = new CookieJar();
     const client = wrapper(axios.create({ jar, timeout: 15000 }));

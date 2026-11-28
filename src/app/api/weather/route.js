@@ -1,3 +1,8 @@
+/**
+ * `GET /api/weather`
+ * Fetches current weather and 8 AM - 8 PM hourly forecast for Loyola College (Chennai)
+ * from Open-Meteo, cached globally for 1 hour in `Setting` (`GLOBAL_WEATHER_CACHE`).
+ */
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 
