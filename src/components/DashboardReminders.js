@@ -1,7 +1,9 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
+import Link from 'next/link';
 import useSWR from 'swr';
 import { fetcher } from '@/utils/fetcher';
+import { resolveDueDate } from '@/utils/dueDateHelper';
 
 function parseDateStr(dateStr) {
   if (!dateStr || dateStr.trim() === '-' || dateStr.trim() === '') return null;
@@ -40,7 +42,8 @@ export function useReminders() {
         // 1. Finance Dues
         if (financeData && financeData.due && financeData.due.status === 'has_dues' && Array.isArray(financeData.due.data)) {
             financeData.due.data.forEach((dueItem, idx) => {
-                const dueDate = parseDateStr(dueItem.dueDate);
+                const resolvedDueDate = resolveDueDate(dueItem.category, dueItem.dueDate);
+                const dueDate = parseDateStr(resolvedDueDate);
                 let isUrgent = false;
                 
                 if (dueDate) {
@@ -49,12 +52,14 @@ export function useReminders() {
                     if (diffDays <= 3) isUrgent = true; 
                 }
                 
+                const amount = dueItem.balance || dueItem.dueAmount || '0';
                 newReminders.push({
                     id: `finance-${idx}`,
                     type: 'finance',
+                    href: '/dashboard/finance',
                     title: `Fee Due: ${dueItem.category}`,
-                    subtitle: `Amount: ₹${dueItem.balance}`,
-                    dateText: dueItem.dueDate ? `Due by ${dueItem.dueDate}` : 'Pending Due',
+                    subtitle: `Amount: ₹${amount}`,
+                    dateText: resolvedDueDate ? `Due by ${resolvedDueDate}` : 'Pending Due',
                     isUrgent: isUrgent || !dueDate,
                     icon: (
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -79,6 +84,7 @@ export function useReminders() {
                         newReminders.push({
                             id: `library-${idx}`,
                             type: 'library',
+                            href: '/dashboard/library',
                             title: `Return Book: ${book.title}`,
                             subtitle: '', // Removed accession number as requested
                             dateText: isOverdue ? `Overdue by ${Math.abs(diffDays)} days` : (diffDays === 0 ? 'Due Today' : `Due in ${diffDays} days`),
@@ -98,136 +104,143 @@ export function useReminders() {
     }, [financeData, libraryData]);
 }
 
-export default function DashboardReminders({ style }) {
+export default function DashboardReminders({ isOpen, onClose }) {
     const reminders = useReminders();
-    const [isExpanded, setIsExpanded] = useState(false);
-    
-    if (reminders.length === 0) return null;
 
-    const urgentCount = reminders.filter(r => r.isUrgent).length;
-    const hasFinance = reminders.some(r => r.type === 'finance');
-    const hasLibrary = reminders.some(r => r.type === 'library');
-    
+    if (!isOpen) return null;
+
     return (
-        <div style={style || { marginBottom: '1.5rem' }}>
-            <div 
-                onClick={() => setIsExpanded(!isExpanded)}
+        <div
+            onClick={onClose}
+            style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.72)',
+                backdropFilter: 'blur(6px)',
+                zIndex: 9999,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '1rem'
+            }}
+        >
+            <div
+                onClick={(e) => e.stopPropagation()}
                 style={{
-                    background: 'linear-gradient(to right, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.8))',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: isExpanded ? '16px 16px 0 0' : '16px',
-                    padding: '1rem 1.5rem',
+                    width: '100%',
+                    maxWidth: '400px',
+                    maxHeight: '75vh',
+                    background: 'linear-gradient(160deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98))',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    borderRadius: '20px',
+                    boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
+                    overflow: 'hidden',
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                    transition: 'border-radius 0.2s',
-                    position: 'relative',
-                    overflow: 'hidden'
+                    flexDirection: 'column'
                 }}
             >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <div style={{ display: 'flex', gap: '-8px' }}>
-                        {hasFinance && (
-                            <div style={{ width: '40px', height: '40px', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #0f172a', zIndex: 2 }}>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <rect x="2" y="5" width="20" height="14" rx="2"></rect>
-                                    <line x1="2" y1="10" x2="22" y2="10"></line>
-                                </svg>
-                            </div>
-                        )}
-                        {hasLibrary && (
-                            <div style={{ width: '40px', height: '40px', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #0f172a', marginLeft: hasFinance ? '-12px' : '0', zIndex: 1 }}>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
-                                </svg>
-                            </div>
-                        )}
-                    </div>
-                    <div>
-                        <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '600', color: 'white' }}>
-                            {reminders.length} Pending Reminder{reminders.length !== 1 ? 's' : ''}
+                <div style={{
+                    padding: '1rem 1.25rem',
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between'
+                }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '700', color: 'white' }}>
+                            Pending Reminders
                         </h3>
-                        {urgentCount > 0 && (
-                            <div style={{ fontSize: '0.85rem', color: '#ef4444', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '0.25rem', marginTop: '0.25rem' }}>
-                                <span style={{ width: '6px', height: '6px', background: '#ef4444', borderRadius: '50%', display: 'inline-block', animation: 'pulse 2s infinite' }} />
-                                {urgentCount} Urgent
-                            </div>
-                        )}
-                    </div>
-                </div>
-                
-                <div style={{ color: 'rgba(255,255,255,0.5)', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0)', transition: 'transform 0.3s' }}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="6 9 12 15 18 9"></polyline>
-                    </svg>
-                </div>
-
-                {urgentCount > 0 && (
-                    <div style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: '3px', background: '#ef4444', boxShadow: '0 0 12px rgba(239, 68, 68, 0.8)' }} />
-                )}
-            </div>
-
-            {/* Expanded List */}
-            <div style={{ 
-                maxHeight: isExpanded ? '1000px' : '0', 
-                opacity: isExpanded ? 1 : 0,
-                overflow: 'hidden', 
-                transition: 'max-height 0.3s ease-in-out, opacity 0.3s ease-in-out',
-                background: 'rgba(15, 23, 42, 0.5)',
-                borderWidth: isExpanded ? '0 1px 1px 1px' : '0',
-                borderStyle: 'solid',
-                borderColor: 'rgba(255,255,255,0.05)',
-                borderRadius: '0 0 16px 16px',
-                display: 'flex',
-                flexDirection: 'column'
-            }}>
-                {reminders.map((r, i) => (
-                    <div key={r.id} style={{
-                        padding: '1rem 1.5rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '1rem',
-                        borderBottom: i < reminders.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none',
-                        background: r.isUrgent ? 'rgba(239, 68, 68, 0.05)' : 'transparent'
-                    }}>
-                        <div style={{ 
-                            width: '40px', height: '40px', flexShrink: 0, 
-                            background: r.type === 'finance' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                            color: r.type === 'finance' ? '#f59e0b' : '#ef4444',
-                            borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                        <span style={{
+                            fontSize: '0.75rem',
+                            fontWeight: '700',
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '999px',
+                            background: 'rgba(255, 255, 255, 0.1)',
+                            color: 'rgba(255, 255, 255, 0.85)'
                         }}>
-                            {r.icon}
-                        </div>
-                        
-                        <div style={{ flex: 1 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
-                                <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)' }}>{r.title}</h4>
-                                {r.isUrgent && (
-                                    <span style={{ 
-                                        background: '#ef4444', color: 'white', fontSize: '0.6rem', 
-                                        padding: '1px 5px', borderRadius: '4px', fontWeight: 'bold', textTransform: 'uppercase'
-                                    }}>
-                                        Urgent
-                                    </span>
-                                )}
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1rem', fontSize: '0.8rem' }}>
-                                {r.subtitle && <span style={{ color: 'rgba(255,255,255,0.5)' }}>{r.subtitle}</span>}
-                                <span style={{ color: r.type === 'finance' ? '#fbbf24' : '#fca5a5', fontWeight: '600' }}>{r.dateText}</span>
-                            </div>
-                        </div>
+                            {reminders.length}
+                        </span>
                     </div>
-                ))}
+                    <button
+                        onClick={onClose}
+                        aria-label="Close reminders"
+                        style={{
+                            background: 'rgba(255, 255, 255, 0.08)',
+                            border: 'none',
+                            color: 'rgba(255, 255, 255, 0.7)',
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '50%',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: '1.1rem',
+                            lineHeight: 1
+                        }}
+                    >
+                        ×
+                    </button>
+                </div>
+
+                <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                    {reminders.length === 0 ? (
+                        <div style={{ padding: '2rem 1.25rem', textAlign: 'center', color: 'rgba(255, 255, 255, 0.6)', fontSize: '0.9rem' }}>
+                            <div style={{ color: '#4ade80', fontWeight: '700', fontSize: '1rem', marginBottom: '0.35rem' }}>All Clear!</div>
+                            No pending fee or library reminders.
+                        </div>
+                    ) : (
+                        reminders.map((r, i) => (
+                            <Link
+                                key={r.id}
+                                href={r.href || (r.type === 'finance' ? '/dashboard/finance' : '/dashboard/library')}
+                                onClick={onClose}
+                                style={{
+                                    textDecoration: 'none',
+                                    padding: '1rem 1.25rem',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.85rem',
+                                    borderBottom: i < reminders.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                                    background: r.isUrgent ? 'rgba(239, 68, 68, 0.06)' : 'transparent',
+                                    transition: 'background 0.15s ease'
+                                }}
+                            >
+                                <div style={{
+                                    width: '38px', height: '38px', flexShrink: 0,
+                                    background: r.type === 'finance' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                    color: r.type === 'finance' ? '#f59e0b' : '#ef4444',
+                                    borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                                }}>
+                                    {r.icon}
+                                </div>
+
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.2rem', flexWrap: 'wrap' }}>
+                                        <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '600', color: 'rgba(255,255,255,0.95)' }}>{r.title}</h4>
+                                        {r.isUrgent && (
+                                            <span style={{
+                                                background: '#ef4444', color: 'white', fontSize: '0.6rem',
+                                                padding: '1px 5px', borderRadius: '4px', fontWeight: 'bold', textTransform: 'uppercase'
+                                            }}>
+                                                Urgent
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem', fontSize: '0.78rem' }}>
+                                        {r.subtitle && <span style={{ color: 'rgba(255,255,255,0.55)' }}>{r.subtitle}</span>}
+                                        <span style={{ color: r.type === 'finance' ? '#fbbf24' : '#fca5a5', fontWeight: '600' }}>{r.dateText}</span>
+                                    </div>
+                                </div>
+
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" style={{ flexShrink: 0 }}>
+                                    <path d="M9 18l6-6-6-6"/>
+                                </svg>
+                            </Link>
+                        ))
+                    )}
+                </div>
             </div>
-            
-            <style jsx>{`
-                @keyframes pulse {
-                    0% { opacity: 1; }
-                    50% { opacity: 0.3; }
-                    100% { opacity: 1; }
-                }
-            `}</style>
         </div>
     );
 }

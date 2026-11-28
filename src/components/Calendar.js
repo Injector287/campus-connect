@@ -48,6 +48,10 @@ export default function CalendarPage() {
     const [subjectsList, setSubjectsList] = useState([]);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [selectedSubject, setSelectedSubject] = useState('');
+    const [isEditMode, setIsEditMode] = useState(false);
+    const [draftTimetable, setDraftTimetable] = useState({});
+    const [isSavingBulk, setIsSavingBulk] = useState(false);
+    const longPressTimerRef = React.useRef(null);
     const [currentTime, setCurrentTime] = useState(new Date());
     const [viewportHeight, setViewportHeight] = useState('100vh');
 
@@ -141,6 +145,96 @@ export default function CalendarPage() {
             await fetch('/api/timetable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'sync' }) });
             fetchTimetableAndSubjects();
         } catch (err) {}
+    };
+
+    const enterEditMode = () => {
+        setDraftTimetable(JSON.parse(JSON.stringify(dynamicTimetable.timetable || {})));
+        setIsEditMode(true);
+    };
+
+    const cancelEditMode = () => {
+        setIsEditMode(false);
+        setDraftTimetable({});
+    };
+
+    const updateDraftCell = (dayOrder, period, value) => {
+        setDraftTimetable(prev => ({
+            ...prev,
+            [dayOrder]: {
+                ...(prev[dayOrder] || {}),
+                [period]: value
+            }
+        }));
+    };
+
+    const openEditModalForPeriod = (dayOrder, period, rawSubject) => {
+        setEditModal({ dayOrder, period, subject: rawSubject, alias: dynamicTimetable.aliases?.[rawSubject] || '' });
+        setSelectedSubject(rawSubject === 'Elective (Tap to Select)' ? '' : rawSubject);
+        setIsDropdownOpen(false);
+    };
+
+    const startLongPress = (dayOrder, period, rawSubject) => {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = setTimeout(() => {
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                navigator.vibrate(100);
+            }
+            openEditModalForPeriod(dayOrder, period, rawSubject);
+        }, 450);
+    };
+
+    const cancelLongPress = () => {
+        clearTimeout(longPressTimerRef.current);
+    };
+
+    const handleBulkSave = async () => {
+        const overrides = [];
+        for (const day of ['1', '2', '3', '4', '5', '6']) {
+            for (const p of ['1', '2', '3', '4', '5']) {
+                const orig = dynamicTimetable.timetable?.[day]?.[p] || '';
+                const next = draftTimetable?.[day]?.[p] || '';
+                if (next && next !== orig) {
+                    overrides.push({ dayOrder: day, period: p, subject: next });
+                }
+            }
+        }
+        if (overrides.length === 0) {
+            setIsEditMode(false);
+            return;
+        }
+        setIsSavingBulk(true);
+        try {
+            await fetch('/api/timetable', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'bulk_override', overrides })
+            });
+            setIsEditMode(false);
+            setDraftTimetable({});
+            await fetchTimetableAndSubjects();
+        } catch (err) {
+            console.error('Failed to bulk save timetable:', err);
+        } finally {
+            setIsSavingBulk(false);
+        }
+    };
+
+    const getSubjectOptions = (currentVal) => {
+        const known = new Set(subjectsList.map(s => s.desc));
+        const options = [
+            { value: '-', label: '— (Unset)' },
+            ...subjectsList.map(s => ({
+                value: s.desc,
+                label: dynamicTimetable.aliases?.[s.desc] ? `${dynamicTimetable.aliases[s.desc]} (${s.desc})` : s.desc
+            }))
+        ];
+        if (!known.has('Free Period')) {
+            options.push({ value: 'Free Period', label: 'Free Period' });
+        }
+        if (currentVal && currentVal !== '-' && currentVal !== 'Elective (Tap to Select)' && !known.has(currentVal) && currentVal !== 'Free Period') {
+            options.splice(1, 0, { value: currentVal, label: dynamicTimetable.aliases?.[currentVal] || currentVal });
+        }
+        return options;
     };
 
     const groupedByMonth = useMemo(() => {
@@ -696,6 +790,22 @@ export default function CalendarPage() {
                             <div key="timetable-view" className={viewSlideDir === 'right' ? "animate-slide-right" : ""} style={{ display: 'block', height: '100%' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.5rem 0', height: '100%' }}>
                                 <div className="mobile-view" style={{ flexDirection: 'column', height: 'auto' }}>
+                                        {/* Mobile Timetable Actions */}
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: '0.5rem', gap: '0.5rem' }}>
+                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                                {isEditMode ? (
+                                                    <>
+                                                        <button onClick={cancelEditMode} disabled={isSavingBulk} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>Cancel</button>
+                                                        <button onClick={handleBulkSave} disabled={isSavingBulk} style={{ background: '#4ade80', border: 'none', color: '#0f172a', fontWeight: '700', padding: '0.4rem 0.85rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>{isSavingBulk ? 'Saving...' : 'Save All'}</button>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <button onClick={enterEditMode} style={{ background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.4)', color: '#93c5fd', fontWeight: '600', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>Edit All</button>
+                                                        <button onClick={handleSyncClass} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>Sync</button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
                                         {/* Timetable List */}
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', height: '100%' }}>
                                             {(() => {
@@ -737,14 +847,34 @@ export default function CalendarPage() {
                                                     }
 
                                                     return (
-                                                        <div key={idx} style={{ 
+                                                        <div key={idx}
+                                                            onTouchStart={() => {
+                                                                if (!isEditMode && p.type === 'class') {
+                                                                    startLongPress(selectedDayOrder, p.id, rawSubject);
+                                                                }
+                                                            }}
+                                                            onTouchEnd={cancelLongPress}
+                                                            onTouchMove={cancelLongPress}
+                                                            onTouchCancel={cancelLongPress}
+                                                            onContextMenu={(e) => {
+                                                                if (!isEditMode && p.type === 'class') {
+                                                                    e.preventDefault();
+                                                                    cancelLongPress();
+                                                                    openEditModalForPeriod(selectedDayOrder, p.id, rawSubject);
+                                                                }
+                                                            }}
+                                                            style={{ 
                                                             display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '1.25rem 1rem',
                                                             background: p.type === 'break' ? 'rgba(255,255,255,0.02)' : (isActive ? 'rgba(59, 130, 246, 0.1)' : 'rgba(0,0,0,0.2)'),
                                                             border: isActive ? '1px solid rgba(59, 130, 246, 0.5)' : '1px solid rgba(255,255,255,0.05)', 
                                                             borderRadius: '16px',
                                                             boxShadow: isActive ? '0 0 15px rgba(59, 130, 246, 0.2)' : 'none',
                                                             transition: 'transform 0.3s, opacity 0.3s, background-color 0.3s, border-color 0.3s',
-                                                            minHeight: '85px'
+                                                            minHeight: '85px',
+                                                            cursor: !isEditMode && p.type === 'class' ? 'context-menu' : 'default',
+                                                            userSelect: !isEditMode && p.type === 'class' ? 'none' : 'auto',
+                                                            WebkitUserSelect: !isEditMode && p.type === 'class' ? 'none' : 'auto',
+                                                            WebkitTouchCallout: !isEditMode && p.type === 'class' ? 'none' : 'default'
                                                         }}>
                                                             <div style={{ 
                                                                 width: '42px', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
@@ -753,20 +883,42 @@ export default function CalendarPage() {
                                                             }}>
                                                                 {p.type === 'class' ? p.id : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>}
                                                             </div>
-                                                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                                                                <div 
-                                                                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', cursor: p.type === 'class' ? 'context-menu' : 'default', overflow: 'hidden' }}
-                                                                    onContextMenu={(e) => {
-                                                                        if (p.type === 'class') {
-                                                                            e.preventDefault();
-                                                                            setEditModal({ dayOrder: selectedDayOrder, period: p.id, subject: rawSubject, alias: dynamicTimetable.aliases?.[rawSubject] || '' });
-                                                                            setSelectedSubject(rawSubject === 'Elective (Tap to Select)' ? '' : rawSubject);
-                                                                            setIsDropdownOpen(false);
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    <span title={subject} style={{ fontSize: '1.05rem', fontWeight: '600', color: p.type === 'break' ? 'rgba(255,255,255,0.5)' : 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', maxWidth: '100%' }}>{subject}</span>
-                                                                </div>
+                                                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.15rem', minWidth: 0 }}>
+                                                                {isEditMode && p.type === 'class' ? (
+                                                                    subjectsList.length > 0 ? (
+                                                                        <select
+                                                                            value={draftTimetable?.[selectedDayOrder]?.[p.id] ?? rawSubject}
+                                                                            onChange={(e) => updateDraftCell(selectedDayOrder, p.id, e.target.value)}
+                                                                            style={{ width: '100%', padding: '0.45rem 0.5rem', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.45)', background: '#111827', color: 'white', fontSize: '0.9rem', outline: 'none' }}
+                                                                        >
+                                                                            {getSubjectOptions(draftTimetable?.[selectedDayOrder]?.[p.id] ?? rawSubject).map(opt => (
+                                                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                                                            ))}
+                                                                        </select>
+                                                                    ) : (
+                                                                        <input
+                                                                            type="text"
+                                                                            value={draftTimetable?.[selectedDayOrder]?.[p.id] ?? rawSubject}
+                                                                            onChange={(e) => updateDraftCell(selectedDayOrder, p.id, e.target.value)}
+                                                                            placeholder="Subject"
+                                                                            style={{ width: '100%', padding: '0.45rem 0.5rem', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.45)', background: '#111827', color: 'white', fontSize: '0.9rem', outline: 'none' }}
+                                                                        />
+                                                                    )
+                                                                ) : (
+                                                                    <div 
+                                                                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', cursor: p.type === 'class' ? 'context-menu' : 'default', overflow: 'hidden' }}
+                                                                        onContextMenu={(e) => {
+                                                                            if (p.type === 'class') {
+                                                                                e.preventDefault();
+                                                                                setEditModal({ dayOrder: selectedDayOrder, period: p.id, subject: rawSubject, alias: dynamicTimetable.aliases?.[rawSubject] || '' });
+                                                                                setSelectedSubject(rawSubject === 'Elective (Tap to Select)' ? '' : rawSubject);
+                                                                                setIsDropdownOpen(false);
+                                                                            }
+                                                                        }}
+                                                                    >
+                                                                        <span title={subject} style={{ fontSize: '1.05rem', fontWeight: '600', color: p.type === 'break' ? 'rgba(255,255,255,0.5)' : 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', maxWidth: '100%' }}>{subject}</span>
+                                                                    </div>
+                                                                )}
                                                                 <span style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                                                                     {timeStr}
@@ -792,8 +944,18 @@ export default function CalendarPage() {
                                             background: 'rgba(255,255,255,0.05)', borderBottom: '1px solid rgba(255,255,255,0.1)',
                                             fontWeight: 'bold'
                                         }}>
-                                            <div style={{ padding: '1rem', borderRight: '1px solid rgba(255,255,255,0.1)', textAlign: 'center' }}>
-                                                <button onClick={handleSyncClass} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.3rem 0.6rem', borderRadius: '6px', fontSize: '0.7rem', cursor: 'pointer', marginTop: '4px' }}>Sync</button>
+                                            <div style={{ padding: '0.5rem', borderRight: '1px solid rgba(255,255,255,0.1)', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '4px', justifyContent: 'center', alignItems: 'center' }}>
+                                                {isEditMode ? (
+                                                    <>
+                                                        <button onClick={handleBulkSave} disabled={isSavingBulk} style={{ background: '#4ade80', border: 'none', color: '#0f172a', fontWeight: '700', padding: '0.3rem 0.6rem', borderRadius: '6px', fontSize: '0.7rem', cursor: 'pointer', width: '100%' }}>{isSavingBulk ? '...' : 'Save'}</button>
+                                                        <button onClick={cancelEditMode} disabled={isSavingBulk} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.25rem 0.6rem', borderRadius: '6px', fontSize: '0.65rem', cursor: 'pointer', width: '100%' }}>Cancel</button>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <button onClick={enterEditMode} style={{ background: 'rgba(59, 130, 246, 0.25)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontWeight: '600', padding: '0.3rem 0.6rem', borderRadius: '6px', fontSize: '0.7rem', cursor: 'pointer', width: '100%' }}>Edit</button>
+                                                        <button onClick={handleSyncClass} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.25rem 0.6rem', borderRadius: '6px', fontSize: '0.65rem', cursor: 'pointer', width: '100%' }}>Sync</button>
+                                                    </>
+                                                )}
                                             </div>
                                             {['1', '2', '3', '4', '5'].map(p => (
                                                 <div key={p} style={{ padding: '1rem', borderRight: p !== '5' ? '1px solid rgba(255,255,255,0.1)' : 'none', textAlign: 'center' }}>
@@ -818,7 +980,41 @@ export default function CalendarPage() {
                                                 {['1', '2', '3', '4', '5'].map(p => {
                                                     const rawSubject = dynamicTimetable.timetable[day] ? dynamicTimetable.timetable[day][p] : '-';
                                                     const subject = rawSubject !== '-' && dynamicTimetable.aliases && dynamicTimetable.aliases[rawSubject] ? dynamicTimetable.aliases[rawSubject] : rawSubject;
+                                                    const draftVal = draftTimetable?.[day.toString()]?.[p] ?? rawSubject;
+                                                    const isModified = isEditMode && draftVal !== rawSubject;
                                                     
+                                                    if (isEditMode) {
+                                                        return (
+                                                            <div key={p} style={{
+                                                                padding: '0.35rem 0.5rem',
+                                                                borderRight: p !== '5' ? '1px solid rgba(255,255,255,0.05)' : 'none',
+                                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                                background: isModified ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                                                                minWidth: 0
+                                                            }}>
+                                                                {subjectsList.length > 0 ? (
+                                                                    <select
+                                                                        value={draftVal}
+                                                                        onChange={(e) => updateDraftCell(day.toString(), p, e.target.value)}
+                                                                        style={{ width: '100%', padding: '0.4rem 0.35rem', borderRadius: '6px', border: isModified ? '1px solid rgba(59, 130, 246, 0.8)' : '1px solid rgba(255,255,255,0.15)', background: '#111827', color: 'white', fontSize: '0.8rem', outline: 'none', textOverflow: 'ellipsis' }}
+                                                                    >
+                                                                        {getSubjectOptions(draftVal).map(opt => (
+                                                                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                ) : (
+                                                                    <input
+                                                                        type="text"
+                                                                        value={draftVal}
+                                                                        onChange={(e) => updateDraftCell(day.toString(), p, e.target.value)}
+                                                                        placeholder="Subject"
+                                                                        style={{ width: '100%', padding: '0.4rem 0.35rem', borderRadius: '6px', border: isModified ? '1px solid rgba(59, 130, 246, 0.8)' : '1px solid rgba(255,255,255,0.15)', background: '#111827', color: 'white', fontSize: '0.8rem', outline: 'none' }}
+                                                                    />
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    }
+
                                                     return (
                                                         <div key={p} style={{ 
                                                             padding: '0.5rem 1rem', 
@@ -891,7 +1087,7 @@ export default function CalendarPage() {
 
             {/* Edit Modal */}
             {editModal && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}>
                     <div style={{ background: '#1e1e1e', padding: '2rem', borderRadius: '16px', width: '100%', maxWidth: '400px', border: '1px solid rgba(255,255,255,0.1)' }}>
                         <h3 style={{ margin: '0 0 1rem 0', color: 'white' }}>Edit Period</h3>
                         <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
@@ -939,7 +1135,7 @@ export default function CalendarPage() {
                                     name="subject"
                                     defaultValue={editModal.subject === 'Elective (Tap to Select)' ? '' : editModal.subject}
                                     placeholder="Enter Subject Code"
-                                    style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(0,0,0,0.3)', color: 'white', marginBottom: '1rem', outline: 'none' }}
+                                    style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(0,0,0,0.3)', color: 'white', marginBottom: '1rem', outline: 'none', userSelect: 'text', WebkitUserSelect: 'text' }}
                                     autoFocus
                                 />
                             )}
@@ -947,7 +1143,7 @@ export default function CalendarPage() {
                                 name="alias"
                                 defaultValue={editModal.alias}
                                 placeholder="Alias (e.g. RDBMS) - Optional"
-                                style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(0,0,0,0.3)', color: 'white', marginBottom: '1.5rem', outline: 'none' }}
+                                style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(0,0,0,0.3)', color: 'white', marginBottom: '1.5rem', outline: 'none', userSelect: 'text', WebkitUserSelect: 'text' }}
                             />
                             <div style={{ display: 'flex', gap: '1rem' }}>
                                 <button type="button" onClick={() => setEditModal(null)} style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'white', cursor: 'pointer' }}>Cancel</button>

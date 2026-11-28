@@ -3,7 +3,15 @@ import { hasValidWhitelistedSession, unauthorizedResponse } from '@/utils/auth';
 import { db } from '@/lib/db';
 import defaultTimetable from '@/utils/timetable.json';
 
-function getDerivedClassId(profileCache, fallbackClassId) {
+function getDerivedClassId(registerNum, profileCache, fallbackClassId) {
+  if (registerNum) {
+    // Format: 24-UCS-061 -> year=24, degree+dept=UCS, section=0 (first digit of last 3 digits)
+    const match = registerNum.trim().toUpperCase().match(/^(\d{2})-([UP][A-Z]{2})-(\d)\d{2}$/);
+    if (match) {
+      const [, year, dept, section] = match;
+      return `${year}-${dept}-${section}`;
+    }
+  }
   if (!profileCache) return fallbackClassId;
   try {
     const profile = JSON.parse(profileCache);
@@ -51,7 +59,7 @@ export async function GET(request) {
 
     const shift2Timings = defaultTimetable.timings;
 
-    const classId = getDerivedClassId(user.profileCache, request.nextUrl.searchParams.get('classId') || defaultTimetable.title);
+    const classId = getDerivedClassId(user.registerNum, user.profileCache, request.nextUrl.searchParams.get('classId') || defaultTimetable.title);
 
     // Fetch class consensus timetable
     const classTimetables = await db.classTimetable.findMany({
@@ -114,8 +122,8 @@ export async function POST(request) {
     if (!user) return unauthorizedResponse();
 
     const body = await request.json();
-    const { action, dayOrder, period, subject, alias } = body;
-    const classId = getDerivedClassId(user.profileCache, defaultTimetable.title);
+    const { action, dayOrder, period, subject, alias, overrides } = body;
+    const classId = getDerivedClassId(user.registerNum, user.profileCache, defaultTimetable.title);
 
     if (action === 'override') {
       await db.userTimetable.upsert({
@@ -167,6 +175,49 @@ export async function POST(request) {
       return NextResponse.json({ success: true, message: 'Period updated successfully' });
     }
     
+    if (action === 'bulk_override') {
+      if (!Array.isArray(overrides) || overrides.length === 0) {
+        return NextResponse.json({ success: true, message: 'No changes to save' });
+      }
+
+      const slotsToUpdate = [];
+      for (const item of overrides) {
+        if (!item || !item.dayOrder || !item.period || !item.subject) continue;
+        const dStr = String(item.dayOrder);
+        const pStr = String(item.period);
+        const subjStr = String(item.subject).trim();
+        if (!subjStr) continue;
+
+        await db.userTimetable.upsert({
+          where: {
+            userId_dayOrder_period: {
+              userId: user.id,
+              dayOrder: dStr,
+              period: pStr
+            }
+          },
+          update: {
+            subject: subjStr,
+            classId
+          },
+          create: {
+            userId: user.id,
+            classId,
+            dayOrder: dStr,
+            period: pStr,
+            subject: subjStr
+          }
+        });
+        slotsToUpdate.push({ dayOrder: dStr, period: pStr });
+      }
+
+      for (const slot of slotsToUpdate) {
+        await runConsensusEngine(classId, slot.dayOrder, slot.period);
+      }
+
+      return NextResponse.json({ success: true, message: `Updated ${slotsToUpdate.length} period(s)` });
+    }
+
     if (action === 'sync') {
         await db.userTimetable.deleteMany({
             where: { userId: user.id, classId }

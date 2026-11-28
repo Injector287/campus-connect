@@ -43,13 +43,29 @@ export default function DashboardHomePage() {
     const router = useRouter();
     const [todayStr, setTodayStr] = useState('');
     const [todayCalendar, setTodayCalendar] = useState(null);
+    const [nextDayOrder, setNextDayOrder] = useState(null);
     const reminders = useReminders();
 
     useEffect(() => {
         const today = getTodayStr();
         setTodayStr(today);
-        const calData = calendarData.find(d => d.date === today) || null;
+        const todayIndex = calendarData.findIndex(d => d.date === today);
+        const calData = todayIndex !== -1 ? calendarData[todayIndex] : null;
         setTodayCalendar(calData);
+
+        let nextWorking = null;
+        if (todayIndex !== -1) {
+            nextWorking = calendarData.slice(todayIndex + 1).find(d => d.day_order);
+        } else {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            nextWorking = calendarData.find(d => {
+                if (!d.day_order || !d.date) return false;
+                const [dd, mm, yyyy] = d.date.split('.').map(Number);
+                return new Date(yyyy, mm - 1, dd) > now;
+            });
+        }
+        setNextDayOrder(nextWorking?.day_order || null);
     }, []);
 
     const { data: attendanceData, error: attendanceError, mutate: mutateAttendance } = useSWR('/api/dashboard', fetcher, { keepPreviousData: true });
@@ -67,6 +83,7 @@ export default function DashboardHomePage() {
     const [currentTime, setCurrentTime] = useState(null);
     const [showHourlyWeather, setShowHourlyWeather] = useState(false);
     const [weatherInteracted, setWeatherInteracted] = useState(false);
+    const [showRemindersModal, setShowRemindersModal] = useState(false);
     const weatherScrollRef = useRef(null);
 
     const handleWeatherScroll = (e) => {
@@ -377,11 +394,20 @@ export default function DashboardHomePage() {
                             padding-bottom: 3rem !important;
                         }
                         .dash-left-col, .dash-right-col {
+                            height: 100%;
                             min-height: 0;
                             min-width: 0;
                         }
                         .desktop-contents {
                             grid-template-columns: 1fr 2fr !important;
+                        }
+                        .pc-weather-widget {
+                            flex-shrink: 0;
+                            padding: 1rem 1.5rem !important;
+                            min-height: 112px;
+                        }
+                        .grades-wrapper {
+                            min-height: 0;
                         }
                     }
                     @media (max-width: 1023px) {
@@ -400,6 +426,22 @@ export default function DashboardHomePage() {
                             order: 1;
                             padding: 1rem !important;
                             aspect-ratio: 1 / 1 !important;
+                        }
+                        .pending-header {
+                            margin-bottom: 0.5rem !important;
+                        }
+                        .pending-header h2 {
+                            font-size: 0.9rem !important;
+                        }
+                        .pending-amount-wrap {
+                            margin-bottom: 0.25rem !important;
+                        }
+                        .pending-amount {
+                            font-size: clamp(1.35rem, 5.5vw, 1.85rem) !important;
+                            margin-bottom: 0.25rem !important;
+                        }
+                        .pending-sublabel {
+                            font-size: 0.78rem !important;
                         }
                         .pc-weather-widget {
                             grid-column: 2 / 3;
@@ -466,34 +508,62 @@ export default function DashboardHomePage() {
     <div className="dash-left-col" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         <div className="desktop-contents" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '1.5rem' }}>
                     {/* Finance Snapshot Widget with Reminders inside */}
-                    <div className="glass-panel widget-square pending-wrapper" style={{ padding: '1.25rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.1)', minWidth: 0, scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                            <Link href="/dashboard/finance" style={{ textDecoration: 'none', color: 'inherit', display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', justifyContent: 'flex-start', flexWrap: 'nowrap' }}>
+                    <div className="glass-panel widget-square pending-wrapper" onClick={() => setShowRemindersModal(true)} style={{ padding: '1.25rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', border: '1px solid rgba(255,255,255,0.1)', minWidth: 0, scrollbarWidth: 'none', msOverflowStyle: 'none', cursor: 'pointer' }}>
+                        <div className="pending-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.5rem' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'nowrap' }}>
                                 <h2 style={{ fontSize: '1rem', fontWeight: '700', color: 'rgba(255,255,255,0.9)', margin: 0, lineHeight: 1.2, whiteSpace: 'nowrap' }}>Pending Items</h2>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" style={{ flexShrink: 0 }}><path d="M9 18l6-6-6-6"/></svg>
-                            </Link>
+                            </div>
+                            {(() => {
+                                const urgentCount = reminders.filter(r => r.isUrgent).length;
+                                const dotColor = reminders.length === 0 ? '#4ade80' : (urgentCount > 0 ? '#ef4444' : '#facc15');
+                                const dotBg = reminders.length === 0 ? 'rgba(74, 222, 128, 0.18)' : (urgentCount > 0 ? 'rgba(239, 68, 68, 0.22)' : 'rgba(250, 204, 21, 0.2)');
+                                const dotBorder = reminders.length === 0 ? 'rgba(74, 222, 128, 0.5)' : (urgentCount > 0 ? 'rgba(239, 68, 68, 0.6)' : 'rgba(250, 204, 21, 0.55)');
+                                return (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowRemindersModal(true)}
+                                        title={reminders.length === 0 ? 'No pending reminders' : `${reminders.length} pending reminder(s)`}
+                                        aria-label="View pending reminders"
+                                        style={{
+                                            minWidth: '24px',
+                                            height: '24px',
+                                            padding: '0 6px',
+                                            borderRadius: '999px',
+                                            background: dotBg,
+                                            border: `1px solid ${dotBorder}`,
+                                            color: dotColor,
+                                            fontSize: '0.75rem',
+                                            fontWeight: '800',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            cursor: 'pointer',
+                                            flexShrink: 0,
+                                            boxShadow: urgentCount > 0 ? '0 0 10px rgba(239, 68, 68, 0.35)' : 'none'
+                                        }}
+                                    >
+                                        {reminders.length}
+                                    </button>
+                                );
+                            })()}
                         </div>
                         {financeData ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0 }}>
+                            <div
+                                onClick={() => setShowRemindersModal(true)}
+                                style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, cursor: 'pointer', justifyContent: 'center' }}
+                            >
                                 {pendingDuesTotal > 0 ? (
-                                    <div style={{ marginBottom: '1rem' }}>
-                                        <div style={{ fontSize: '2rem', fontWeight: '800', color: '#ef4444', lineHeight: 1, marginBottom: '0.5rem', wordBreak: 'break-all' }}>
+                                    <div className="pending-amount-wrap" style={{ marginBottom: '0.5rem' }}>
+                                        <div className="pending-amount" style={{ fontSize: '2rem', fontWeight: '800', color: '#ef4444', lineHeight: 1, marginBottom: '0.5rem', wordBreak: 'break-all' }}>
                                             ₹{pendingDuesTotal.toLocaleString('en-IN')}
                                         </div>
-                                        <div style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>Pending fees</div>
+                                        <div className="pending-sublabel" style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>Pending fees</div>
                                     </div>
                                 ) : (
-                                    reminders.length === 0 && (
-                                        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                            <div style={{ fontSize: '1.75rem', fontWeight: '800', color: '#4ade80', lineHeight: 1, wordBreak: 'break-word', textAlign: 'center' }}>
-                                                All Clear!
-                                            </div>
+                                    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <div style={{ fontSize: '1.75rem', fontWeight: '800', color: reminders.length > 0 ? '#facc15' : '#4ade80', lineHeight: 1, wordBreak: 'break-word', textAlign: 'center' }}>
+                                            {reminders.length > 0 ? `${reminders.length} Due` : 'All Clear!'}
                                         </div>
-                                    )
-                                )}
-                                {reminders.length > 0 && (
-                                    <div style={{ marginTop: 'auto', margin: '0 -1.25rem -1.25rem -1.25rem', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', minWidth: 0 }}>
-                                        <DashboardReminders style={{ marginBottom: 0, marginTop: 'auto' }} />
                                     </div>
                                 )}
                             </div>
@@ -650,27 +720,27 @@ export default function DashboardHomePage() {
         </div>
 
         {/* Grades Widget */}
-        <div className="glass-panel grades-wrapper" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', flex: 1, border: '1px solid rgba(255,255,255,0.1)' }}>
-            <Link href="/dashboard/grades" style={{ textDecoration: 'none', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+        <div className="glass-panel grades-wrapper" style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, border: '1px solid rgba(255,255,255,0.1)' }}>
+            <Link href="/dashboard/grades" style={{ textDecoration: 'none', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem' }}>
                 <h2 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'rgba(255,255,255,0.9)', margin: 0 }}>Academic Grades</h2>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
             </Link>
             
             {gradesData ? (
-                <div style={{ display: 'flex', flex: 1, flexDirection: 'column', justifyContent: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.02)', padding: '1.25rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                <div style={{ display: 'flex', flex: 1, flexDirection: 'column', justifyContent: 'center', minHeight: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.02)', padding: '0.65rem 1.15rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
                         <div>
-                            <div style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem', fontWeight: '600' }}>Overall CGPA</div>
-                            <div style={{ fontSize: '2.5rem', fontWeight: '800', color: 'white', lineHeight: 1 }}>{currentCgpa}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.25rem', fontWeight: '600' }}>Overall CGPA</div>
+                            <div style={{ fontSize: '2rem', fontWeight: '800', color: 'white', lineHeight: 1 }}>{currentCgpa}</div>
                         </div>
                         {gradesData.grades?.summary && (
                             <div style={{ display: 'flex', gap: '1.5rem', textAlign: 'center' }}>
                                 <div>
-                                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: '#60a5fa' }}>{gradesData.grades.summary.acquiredCredits}</div>
+                                    <div style={{ fontSize: '1.3rem', fontWeight: '700', color: '#60a5fa' }}>{gradesData.grades.summary.acquiredCredits}</div>
                                     <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>Credits</div>
                                 </div>
                                 <div style={{ borderLeft: '1px solid rgba(255,255,255,0.1)', paddingLeft: '1.5rem' }}>
-                                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: '#4ade80' }}>
+                                    <div style={{ fontSize: '1.3rem', fontWeight: '700', color: '#4ade80' }}>
                                         {gradesData.grades.internalMarks?.length || 0}
                                     </div>
                                     <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>Subjects</div>
@@ -781,10 +851,10 @@ export default function DashboardHomePage() {
                         </div>
                     </div>
                 ) : (
-                    <div className="glass-panel" style={{ padding: '1.5rem', flex: 1, textAlign: 'center', color: 'rgba(255,255,255,0.5)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                    <div className="glass-panel" style={{ padding: '1.25rem', flex: 1, display: 'flex', flexDirection: 'column', height: '100%', textAlign: 'center', color: 'rgba(255,255,255,0.5)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                             <h2 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'white', margin: 0, textAlign: 'left' }}>Today&apos;s Classes</h2>
-                            {todayCalendar?.day_order && (
+                            {todayCalendar?.day_order ? (
                                 <div style={{ 
                                     background: "rgba(59, 130, 246, 0.15)", 
                                     border: "1px solid rgba(59, 130, 246, 0.3)", 
@@ -796,6 +866,18 @@ export default function DashboardHomePage() {
                                 }}>
                                     Day Order {todayCalendar.day_order}
                                 </div>
+                            ) : (
+                                <div style={{ 
+                                    background: "rgba(74, 222, 128, 0.12)", 
+                                    border: "1px solid rgba(74, 222, 128, 0.25)", 
+                                    color: "#4ade80", 
+                                    padding: "0.3rem 0.75rem", 
+                                    borderRadius: "999px", 
+                                    fontWeight: "700", 
+                                    fontSize: "0.8rem" 
+                                }}>
+                                    Holiday
+                                </div>
                             )}
                         </div>
                         {todayCalendar?.day_order ? (
@@ -804,11 +886,67 @@ export default function DashboardHomePage() {
                                 <div className="skeleton skeleton-card" style={{ height: '70px' }}></div>
                                 <div className="skeleton skeleton-card" style={{ height: '70px' }}></div>
                             </div>
-                        ) : 'Enjoy your day off!'}
+                        ) : (
+                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1.5rem 1rem', gap: '0.85rem' }}>
+                                <div style={{ 
+                                    width: '64px', height: '64px', borderRadius: '50%',
+                                    background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(168, 85, 247, 0.15))',
+                                    border: '1px solid rgba(96, 165, 250, 0.25)',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    color: '#60a5fa',
+                                    boxShadow: '0 0 24px rgba(59, 130, 246, 0.12)'
+                                }}>
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                                        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                                        <line x1="6" y1="1" x2="6" y2="4"></line>
+                                        <line x1="10" y1="1" x2="10" y2="4"></line>
+                                        <line x1="14" y1="1" x2="14" y2="4"></line>
+                                    </svg>
+                                </div>
+                                <div style={{ fontSize: '1.15rem', fontWeight: '700', color: 'rgba(255,255,255,0.92)' }}>
+                                    Enjoy your day off!
+                                </div>
+                                <div style={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.55)', maxWidth: '240px', lineHeight: 1.5 }}>
+                                    {todayCalendar?.event ? `${todayCalendar.event} — no classes scheduled today.` : 'No classes scheduled for today. Relax and recharge!'}
+                                </div>
+                                {nextDayOrder && (
+                                    <div style={{
+                                        padding: '0.35rem 0.9rem',
+                                        borderRadius: '999px',
+                                        background: 'rgba(59, 130, 246, 0.12)',
+                                        border: '1px solid rgba(59, 130, 246, 0.28)',
+                                        color: '#93c5fd',
+                                        fontSize: '0.82rem',
+                                        fontWeight: '600'
+                                    }}>
+                                        Next Day Order: {nextDayOrder}
+                                    </div>
+                                )}
+                                <Link href="/dashboard/calendar?view=timetable" style={{
+                                    marginTop: '0.35rem',
+                                    padding: '0.45rem 1rem',
+                                    borderRadius: '999px',
+                                    background: 'rgba(255,255,255,0.06)',
+                                    border: '1px solid rgba(255,255,255,0.1)',
+                                    color: 'rgba(255,255,255,0.8)',
+                                    fontSize: '0.8rem',
+                                    fontWeight: '600',
+                                    textDecoration: 'none',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.4rem'
+                                }}>
+                                    View Timetable
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
+                                </Link>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
         </div>
+        <DashboardReminders isOpen={showRemindersModal} onClose={() => setShowRemindersModal(false)} />
     </main>
     );
 }

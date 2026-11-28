@@ -115,45 +115,63 @@ export default function LibraryPage() {
             </table>
         </div>
 
-        {/* Mobile Cards View */}
-        <div className="responsive-grid mobile-view">
-          {books.map((book, idx) => (
-              <div key={idx} className="glass-panel" style={{ padding: '1.25rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                      <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.4', paddingRight: '1rem' }}>
-                          {book.title}
-                      </h3>
+        {/* Mobile List View */}
+        <div className="mobile-view" style={{ width: '100%', flexDirection: 'column' }}>
+          <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
+            {books.map((book, idx) => (
+              <div key={idx} style={{
+                padding: '1.15rem 1.25rem',
+                borderBottom: idx === books.length - 1 ? 'none' : '1px solid var(--glass-border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.7rem'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                  <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.35', margin: 0, flex: 1 }}>
+                    {book.title}
+                  </h3>
+                  {book.fineAmount ? (
+                    <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#ef4444', background: 'rgba(239, 68, 68, 0.14)', padding: '0.18rem 0.5rem', borderRadius: '6px', flexShrink: 0, whiteSpace: 'nowrap' }}>
+                      Fine: ₹{book.fineAmount}
+                    </span>
+                  ) : book.returnedDate ? (
+                    <span style={{ fontSize: '0.68rem', fontWeight: '700', color: '#4ade80', background: 'rgba(74, 222, 128, 0.14)', padding: '0.18rem 0.5rem', borderRadius: '6px', flexShrink: 0, textTransform: 'uppercase' }}>
+                      Returned
+                    </span>
+                  ) : null}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Borrowed</div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>
+                      {book.borrowedDate ? book.borrowedDate.split(' ')[0] : '-'}
+                    </div>
                   </div>
-                  
-                  <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                      <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>
-                          <span style={{ color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', fontSize: '0.7rem' }}>Borrowed:</span><br/> 
-                          {book.borrowedDate ? book.borrowedDate.split(' ')[0] : '-'}
-                      </p>
-                      <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>
-                          <span style={{ color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', fontSize: '0.7rem' }}>Due Date:</span><br/> 
-                          <span style={{ color: 'var(--primary)', fontWeight: '600' }}>{book.dueDate || '-'}</span>
-                      </p>
+                  <div>
+                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Due Date</div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: '600', color: '#60a5fa', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>
+                      {book.dueDate || '-'}
+                    </div>
                   </div>
-                  
                   {book.returnedDate && (
-                      <div style={{ background: 'rgba(74, 222, 128, 0.1)', padding: '0.5rem 0.75rem', borderRadius: '8px', borderLeft: '3px solid #4ade80' }}>
-                          <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.9)' }}>
-                              <span style={{ color: '#4ade80', fontSize: '0.75rem', fontWeight: '700' }}>Returned on: </span>
-                              {book.returnedDate}
-                          </p>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Returned</div>
+                      <div style={{ fontSize: '0.78rem', fontWeight: '600', color: '#4ade80', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>
+                        {book.returnedDate}
                       </div>
+                    </div>
                   )}
-                  {book.fineAmount && (
-                      <div style={{ marginTop: '0.5rem', background: 'rgba(239, 68, 68, 0.1)', padding: '0.5rem 0.75rem', borderRadius: '8px', borderLeft: '3px solid #ef4444' }}>
-                          <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.9)' }}>
-                              <span style={{ color: '#ef4444', fontSize: '0.75rem', fontWeight: '700' }}>Fine: </span>
-                              ₹{book.fineAmount} {book.status ? `(${book.status})` : ''}
-                          </p>
-                      </div>
-                  )}
+                </div>
+
+                {book.fineAmount && book.status && (
+                  <div style={{ fontSize: '0.75rem', color: 'rgba(239, 68, 68, 0.85)', fontWeight: '500' }}>
+                    Status: {book.status}
+                  </div>
+                )}
               </div>
-          ))}
+            ))}
+          </div>
         </div>
         </>
       )

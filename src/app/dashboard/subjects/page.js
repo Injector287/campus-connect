@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { fetcher } from '@/utils/fetcher'
@@ -9,6 +10,7 @@ import SkeletonPage from '@/components/SkeletonPage';
 
 export default function SubjectsPage() {
   const router = useRouter()
+  const [facultyModal, setFacultyModal] = useState(null) // { subject: string, faculties: string[] }
   
   const formatSubjectName = (name) => {
       if (!name) return '';
@@ -53,7 +55,7 @@ export default function SubjectsPage() {
            <p style={{ marginTop: '1rem' }}>{error.message || 'A network error occurred.'}</p>
            <button onClick={() => window.location.reload()} className="btn-secondary" style={{ marginTop: '2rem' }}>Retry</button>
         </div>
-      </main>
+    </main>
     )
   }
 
@@ -160,63 +162,182 @@ export default function SubjectsPage() {
                 </table>
             </div>
 
-            {/* Mobile Cards View */}
-            <div className="responsive-grid mobile-view">
-                {sortedSubjects.map((subject, idx) => (
-                    <div key={idx} className="glass-panel" style={{ padding: '1.25rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-                            <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.4', paddingRight: '1rem' }}>
-                                {formatSubjectName(subject.description)}
-                            </h3>
-                            <span style={{ 
-                                background: getSemStyle(subject.semester).bg, 
-                                padding: '0.2rem 0.6rem', 
-                                borderRadius: '6px', 
-                                fontSize: '0.75rem', 
-                                fontWeight: '800',
-                                color: getSemStyle(subject.semester).color,
-                                whiteSpace: 'nowrap',
-                                textTransform: 'uppercase',
-                                letterSpacing: '0.05em'
-                            }}>
-                                Sem {subject.semester}
-                            </span>
-                        </div>
-                        
-                        <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '0.75rem' }}>
-                            <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>
-                                <span style={{ color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', fontSize: '0.7rem' }}>Code:</span><br/> 
-                                {subject.code}
-                            </p>
-                            <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.6)' }}>
-                                <span style={{ color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', fontSize: '0.7rem' }}>Credits:</span><br/> 
-                                {subject.credit}
-                            </p>
-                        </div>
+            {/* Mobile List View */}
+            <div className="mobile-view" style={{ width: '100%', flexDirection: 'column' }}>
+                <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
+                    {sortedSubjects.map((subject, idx) => (
+                        <div key={idx} style={{
+                            padding: '1.15rem 1.25rem',
+                            borderBottom: idx === sortedSubjects.length - 1 ? 'none' : '1px solid var(--glass-border)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.7rem'
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                                <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.35', margin: 0, flex: 1 }}>
+                                    {formatSubjectName(subject.description)}
+                                </h3>
+                                <span style={{ 
+                                    background: getSemStyle(subject.semester).bg, 
+                                    padding: '0.18rem 0.5rem', 
+                                    borderRadius: '6px', 
+                                    fontSize: '0.68rem', 
+                                    fontWeight: '800',
+                                    color: getSemStyle(subject.semester).color,
+                                    whiteSpace: 'nowrap',
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.05em',
+                                    flexShrink: 0
+                                }}>
+                                    Sem {subject.semester}
+                                </span>
+                            </div>
 
-                        <div style={{ background: 'rgba(0,0,0,0.2)', padding: '0.75rem', borderRadius: '8px' }}>
-                            <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.8)', marginBottom: '0.4rem' }}>
-                                <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.75rem' }}>Faculty: </span>
-                            </p>
-                            {subject.faculty.includes('No Faculty Assigned') ? (
-                                <span style={{ color: 'var(--error)', fontSize: '0.85rem' }}>Not Assigned</span>
-                            ) : (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                                    {subject.faculty.split(',').map((fac, fIdx) => (
-                                        <div key={fIdx} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: 'rgba(255,255,255,0.8)' }}>
-                                            <svg width="12" height="12" style={{ minWidth: '12px', minHeight: '12px', color: 'rgba(255,255,255,0.4)' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                                            <span>{fac.trim()}</span>
-                                        </div>
-                                    ))}
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'start', gap: '0.5rem' }}>
+                                <div>
+                                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Code</div>
+                                    <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{subject.code}</div>
                                 </div>
-                            )}
+                                <div style={{ textAlign: 'center' }}>
+                                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Credits</div>
+                                    <div style={{ fontSize: '0.78rem', fontWeight: '600', color: '#fbbf24', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{subject.credit}</div>
+                                </div>
+                                <div style={{ textAlign: 'right', minWidth: 0 }}>
+                                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Faculty</div>
+                                    {(() => {
+                                        if (subject.faculty.includes('No Faculty Assigned')) {
+                                            return <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'var(--error)', marginTop: '0.1rem' }}>Not Assigned</div>;
+                                        }
+                                        const faculties = subject.faculty
+                                            .replace(/\u00a0/g, ' ')
+                                            .split(/[,;\n]+/)
+                                            .flatMap(part => part.split(/(?=\b(?:Dr|Mr|Ms|Mrs|Prof)\.)/i))
+                                            .map(f => f.trim())
+                                            .filter(Boolean);
+                                        if (faculties.length > 1) {
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFacultyModal({ subject: formatSubjectName(subject.description), faculties })}
+                                                    style={{
+                                                        marginTop: '0.15rem',
+                                                        background: 'rgba(59, 130, 246, 0.18)',
+                                                        border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                        color: '#93c5fd',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: '700',
+                                                        padding: '0.18rem 0.55rem',
+                                                        borderRadius: '999px',
+                                                        cursor: 'pointer',
+                                                        whiteSpace: 'nowrap'
+                                                    }}
+                                                >
+                                                    View ({faculties.length})
+                                                </button>
+                                            );
+                                        }
+                                        return (
+                                            <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem' }}>
+                                                {faculties[0] || '-'}
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    ))}
+                </div>
             </div>
          </div>
       )})}
       
+      {/* Faculty List Popup */}
+      {facultyModal && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={() => setFacultyModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '360px',
+              background: 'linear-gradient(160deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98))',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              borderRadius: '18px',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
+              overflow: 'hidden'
+            }}
+          >
+            <div style={{
+              padding: '1rem 1.25rem',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem'
+            }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.5)' }}>Faculty</div>
+                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: '700', color: 'white', marginTop: '0.15rem' }}>
+                  {facultyModal.subject}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFacultyModal(null)}
+                aria-label="Close"
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: 'none',
+                  color: 'rgba(255, 255, 255, 0.75)',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  cursor: 'pointer',
+                  fontSize: '1.1rem',
+                  lineHeight: 1,
+                  flexShrink: 0
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {facultyModal.faculties.map((fac, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    padding: '0.9rem 1.25rem',
+                    borderBottom: idx === facultyModal.faculties.length - 1 ? 'none' : '1px solid rgba(255, 255, 255, 0.06)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.65rem',
+                    fontSize: '0.9rem',
+                    fontWeight: '600',
+                    color: 'rgba(255, 255, 255, 0.92)'
+                  }}
+                >
+                  <svg width="15" height="15" style={{ color: 'rgba(255,255,255,0.45)', flexShrink: 0 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                  <span>{fac}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
     </main>
   )
 }

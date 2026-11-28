@@ -75,22 +75,28 @@ export function parseDashboard(hourWiseHtml, subjHtml) {
     const $subj = cheerio.load(subjHtml);
     const subjectWise = [];
     
-    let colIndices = { code: 0, desc: 1, total: 2, absent: 3, present: 4, ml: -1, od: -1, pct: 5 };
+    let colIndices = { code: 0, desc: 1, total: -1, absent: -1, present: -1, ml: -1, od: -1, pct: -1 };
+    let foundHeader = false;
     $subj('#tblSubjectWiseAttendance > tbody > tr').each((i, row) => {
         const tr = $subj(row);
         if (tr.hasClass('subheader') || tr.hasClass('header')) {
+            foundHeader = true;
             tr.find('td, th').each((j, col) => {
                 const text = $subj(col).text().trim().toUpperCase();
                 const cleanText = text.replace(/[^A-Z]/g, ''); // Removes spaces, punctuation, zero-width chars
                 if (text.includes('TOTAL')) colIndices.total = j;
-                else if (text.includes('ABSENT')) colIndices.absent = j;
-                else if (text.includes('PRESENT')) colIndices.present = j;
+                else if (cleanText === 'A' || text.includes('ABSENT')) colIndices.absent = j;
+                else if (cleanText === 'P' || text.includes('PRESENT')) colIndices.present = j;
                 else if (cleanText === 'ML' || text.includes('MEDICAL')) colIndices.ml = j;
                 else if (cleanText === 'OD' || text.includes('DUTY')) colIndices.od = j;
                 else if (text.includes('%') || text.includes('PERCENTAGE')) colIndices.pct = j;
             });
         }
     });
+
+    if (!foundHeader) {
+        colIndices = { code: 0, desc: 1, total: 2, absent: 3, present: 4, ml: -1, od: -1, pct: 5 };
+    }
 
     $subj('#tblSubjectWiseAttendance > tbody > tr').each((i, row) => {
         const tr = $subj(row);
@@ -155,14 +161,18 @@ export function parseFinance(dueHtml, paidHtml, txHtml) {
                 startIndex = 1;
             }
             if (dataRows.length > startIndex) {
-                dueDetails.status = 'has_dues';
-                dueDetails.data = dataRows.slice(startIndex).map(row => ({
+                const mapped = dataRows.slice(startIndex).map(row => ({
                     academicYear: row[0]?.text || '',
                     category: row[1]?.text || '',
                     dueDate: row[2]?.text || '',
                     dueAmount: row[3]?.text || '',
                     balance: row[4]?.text || ''
-                }));
+                })).filter(item => item.category || item.dueAmount || item.academicYear);
+
+                if (mapped.length > 0) {
+                    dueDetails.status = 'has_dues';
+                    dueDetails.data = mapped;
+                }
             }
             break;
         }
@@ -190,7 +200,7 @@ export function parseFinance(dueHtml, paidHtml, txHtml) {
                 receiptNo: row[6]?.text || '',
                 receiptAmount: row[7]?.text || '',
                 balance: row[8]?.text || ''
-            }));
+            })).filter(item => item.receiptNo || item.receiptAmount || item.receiptDate);
             break;
         }
     }

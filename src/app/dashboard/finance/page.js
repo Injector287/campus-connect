@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { fetcher } from '@/utils/fetcher'
 import { useTabState } from '@/hooks/useTabState'
 import SkeletonPage from '@/components/SkeletonPage';
+import { resolveDueDate } from '@/utils/dueDateHelper';
 
 export default function FinancePage() {
   const router = useRouter()
@@ -131,7 +132,7 @@ export default function FinancePage() {
                               {item.academicYear}
                           </td>
                           <td style={{ padding: '1.25rem', textAlign: 'center', fontWeight: '500', color: 'rgba(255,255,255,0.8)' }}>
-                              {item.dueDate}
+                              {resolveDueDate(item.category, item.dueDate)}
                           </td>
                           <td style={{ padding: '1.25rem', textAlign: 'right', fontWeight: '800', color: '#ef4444' }}>
                               ₹{item.dueAmount}
@@ -155,38 +156,50 @@ export default function FinancePage() {
       </div>
 
       {/* Mobile View */}
-      <div className="responsive-grid mobile-view">
-        {due.data.map((item, idx) => (
-          <div key={idx} className="glass-panel" style={{ padding: '1.25rem' }}>
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-                 <div>
-                     <h3 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'white', marginBottom: '0.25rem' }}>{item.category}</h3>
-                     <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: '600' }}>Sem {item.academicYear}</span>
-                 </div>
-                 <div style={{ textAlign: 'right' }}>
-                     <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#ef4444' }}>₹{item.dueAmount}</div>
-                 </div>
-             </div>
-             
-             <div style={{ display: 'flex', justifyContent: 'space-between', background: 'rgba(0,0,0,0.2)', padding: '0.75rem', borderRadius: '8px' }}>
-                 <div style={{ textAlign: 'center' }}>
-                     <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Due Date</div>
-                     <div style={{ fontSize: '0.85rem', fontWeight: '600', color: 'white' }}>{item.dueDate || '-'}</div>
-                 </div>
-                 <div style={{ textAlign: 'center' }}>
-                     <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Balance</div>
-                     <div style={{ fontSize: '0.85rem', fontWeight: '600', color: '#facc15' }}>{item.balance ? `₹${item.balance}` : '-'}</div>
-                 </div>
-             </div>
-             <button 
-               onClick={() => window.open('/api/finance/pay', '_blank')}
-               className="btn-primary" 
-               style={{ width: '100%', marginTop: '1rem', padding: '0.75rem', borderRadius: '8px' }}
-             >
-               Pay Now
-             </button>
-          </div>
-        ))}
+      <div className="mobile-view" style={{ width: '100%', flexDirection: 'column' }}>
+      <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
+        {due.data.map((item, idx) => {
+          const resolvedDue = resolveDueDate(item.category, item.dueDate);
+          return (
+            <div key={idx} style={{
+              padding: '1.25rem',
+              borderBottom: idx === due.data.length - 1 ? 'none' : '1px solid var(--glass-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', minWidth: 0 }}>
+                  <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', margin: 0 }}>{item.category}</h3>
+                  <span style={{ fontSize: '0.68rem', fontWeight: '600', color: 'var(--primary)', background: 'rgba(59, 130, 246, 0.14)', padding: '0.12rem 0.45rem', borderRadius: '6px' }}>
+                    Sem {item.academicYear}
+                  </span>
+                </div>
+                <div style={{ fontSize: '1.2rem', fontWeight: '800', color: '#ef4444', flexShrink: 0 }}>₹{item.dueAmount}</div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+                <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Due Date</div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem' }}>{resolvedDue || '-'}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Balance</div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: '600', color: '#facc15', marginTop: '0.1rem' }}>{item.balance ? `₹${item.balance}` : '-'}</div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => window.open('/api/finance/pay', '_blank')}
+                  className="btn-primary"
+                  style={{ padding: '0.45rem 1rem', borderRadius: '8px', fontSize: '0.8rem', flexShrink: 0 }}
+                >
+                  Pay Now
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
       </div>
       </>
     )
@@ -197,7 +210,9 @@ export default function FinancePage() {
        return <div style={{ padding: '2rem', textAlign: 'center', color: 'rgba(255,255,255,0.5)' }}>No payment history found.</div>
     }
 
-    const sortedHistory = [...history].sort((a, b) => {
+    const sortedHistory = [...history]
+        .filter(item => item.receiptNo || item.receiptAmount || item.receiptDate)
+        .sort((a, b) => {
         const parseDate = (dStr) => {
             if (!dStr) return 0;
             const parts = dStr.split(/[-./]/);
@@ -261,33 +276,44 @@ export default function FinancePage() {
       </div>
 
       {/* Mobile View */}
-      <div className="responsive-grid mobile-view">
+      <div className="mobile-view" style={{ width: '100%', flexDirection: 'column' }}>
+      <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
         {sortedHistory.map((item, idx) => (
-          <div key={idx} className="glass-panel" style={{ padding: '1.25rem' }}>
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-                 <div style={{ flex: 1, paddingRight: '1rem' }}>
-                     <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.4', marginBottom: '0.25rem' }}>{item.category}</h3>
-                     <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>Sem {item.academicYear} • {item.paymentMode}</span>
-                 </div>
-                 <div style={{ textAlign: 'right' }}>
-                     <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#4ade80' }}>
-                         ₹{item.receiptAmount}
-                     </div>
-                 </div>
-             </div>
-             
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.2)', padding: '0.75rem', borderRadius: '8px' }}>
-                 <div>
-                     <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Receipt No</div>
-                     <div style={{ fontSize: '0.85rem', fontWeight: '600', color: 'white' }}>{item.receiptNo}</div>
-                 </div>
-                 <div style={{ textAlign: 'right' }}>
-                     <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Date</div>
-                     <div style={{ fontSize: '0.85rem', fontWeight: '600', color: 'white' }}>{item.receiptDate}</div>
-                 </div>
-             </div>
+          <div key={idx} style={{
+            padding: '1.15rem 1.25rem',
+            borderBottom: idx === sortedHistory.length - 1 ? 'none' : '1px solid var(--glass-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.7rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', minWidth: 0 }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', margin: 0 }}>{item.category}</h3>
+                <span style={{ fontSize: '0.68rem', fontWeight: '600', color: 'rgba(255,255,255,0.6)', background: 'rgba(255,255,255,0.08)', padding: '0.12rem 0.45rem', borderRadius: '6px' }}>
+                  {item.academicYear}
+                </span>
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: '800', color: '#4ade80', flexShrink: 0 }}>
+                ₹{item.receiptAmount}
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+              <div>
+                <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Date</div>
+                <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{item.receiptDate || '-'}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Mode</div>
+                <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{item.paymentMode || '-'}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Receipt No</div>
+                <div style={{ fontSize: '0.76rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{item.receiptNo || '-'}</div>
+              </div>
+            </div>
           </div>
         ))}
+      </div>
       </div>
       </>
     )
@@ -322,8 +348,19 @@ export default function FinancePage() {
                             {tx.status}
                         </span>
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>
-                        {tx.receiptDate} • {tx.paymentMode} • Ref: {tx.receiptNo}
+                    <div style={{ display: 'flex', justifyContent: isMobile ? 'space-between' : 'flex-start', alignItems: 'flex-start', gap: isMobile ? '0.75rem' : '1.5rem', marginTop: '0.45rem' }}>
+                        <div>
+                            <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Date</div>
+                            <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.85)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{tx.receiptDate || '-'}</div>
+                        </div>
+                        <div>
+                            <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Mode</div>
+                            <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.85)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{tx.paymentMode || '-'}</div>
+                        </div>
+                        <div style={{ textAlign: isMobile ? 'right' : 'left' }}>
+                            <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Ref No</div>
+                            <div style={{ fontSize: '0.76rem', fontWeight: '600', color: 'rgba(255,255,255,0.85)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{tx.receiptNo || '-'}</div>
+                        </div>
                     </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'space-between' : 'flex-end', width: isMobile ? '100%' : 'auto', gap: '1rem' }}>

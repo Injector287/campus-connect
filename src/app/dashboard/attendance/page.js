@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { fetcher } from '@/utils/fetcher';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import SkeletonPage from '@/components/SkeletonPage';
+import { getSemesterAttendanceWindow, computeOverallProjection } from '@/utils/attendanceTracker';
 
 const formatSubjectName = (name) => {
     if (!name) return '';
@@ -20,8 +21,26 @@ const formatSubjectName = (name) => {
 
 export default function DashboardPage() {
   const router = useRouter()
-  const [activeTab, setActiveTab] = useTabState('tab', 'hourWise') // 'hourWise', 'subjectWise'
+  const [activeTab, setActiveTab] = useTabState('tab', 'hourWise') // 'hourWise', 'subjectWise', 'tracker'
   const [slideDirection, setSlideDirection] = useState('');
+
+  // Attendance Tracker state
+  const [targetPct, setTargetPct] = useState(80);
+  const [simUnit, setSimUnit] = useState('days'); // 'days' | 'hours'
+  const [simMissHours, setSimMissHours] = useState(0);
+  const [simAttendHours, setSimAttendHours] = useState(0);
+  const [watchedSubjects, setWatchedSubjects] = useState(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem('erp_watched_subjects');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showAddWatch, setShowAddWatch] = useState(false);
+  const [watchCode, setWatchCode] = useState('');
+  const [watchTarget, setWatchTarget] = useState(80);
   
   // Detect if the page was hard reloaded (e.g. native pull-to-refresh or F5)
   const isReload = typeof window !== 'undefined' && 
@@ -517,34 +536,475 @@ export default function DashboardPage() {
     )
   }
 
+  const renderTracker = () => {
+    const totalConducted = [stats.hrsPresent, stats.hrsAbsent, stats.hrsCL, stats.hrsML, stats.hrsOD, stats.hrsDA, stats.hrsLA].reduce((a, b) => a + (b || 0), 0);
+    const currentPresent = (stats.hrsPresent || 0) + (stats.hrsML || 0) + (stats.hrsOD || 0);
+    const semWindow = getSemesterAttendanceWindow();
+
+    const stepSize = simUnit === 'days' ? 5 : 1;
+
+    const proj = computeOverallProjection({
+      currentPresent,
+      currentTotal: totalConducted,
+      remainingWorkingDays: semWindow.remainingWorkingDays,
+      targetPct,
+      simMissHours,
+      simAttendHours
+    });
+
+    const saveWatched = (next) => {
+      setWatchedSubjects(next);
+      try {
+        localStorage.setItem('erp_watched_subjects', JSON.stringify(next));
+      } catch {}
+    };
+
+    const handleAddWatched = (e) => {
+      e.preventDefault();
+      const subj = subjectWise.find(s => s.code === watchCode);
+      if (!subj) return;
+      const pct = Math.min(99, Math.max(1, Number(watchTarget) || 75));
+      const next = [...watchedSubjects.filter(w => w.code !== subj.code), { code: subj.code, desc: subj.desc, targetPct: pct }];
+      saveWatched(next);
+      setShowAddWatch(false);
+      setWatchCode('');
+    };
+
+    const handleRemoveWatched = (code) => {
+      saveWatched(watchedSubjects.filter(w => w.code !== code));
+    };
+
+    const eodMissDays = Math.floor(proj.eodMissableHours / 5);
+    const eodMissRemHrs = proj.eodMissableHours % 5;
+    const completedWorkingDays = Math.max(0, semWindow.totalWorkingDays - semWindow.remainingWorkingDays);
+    const semProgressPct = semWindow.totalWorkingDays > 0 ? Math.min(100, (completedWorkingDays / semWindow.totalWorkingDays) * 100) : 0;
+
+    const getZoneMeta = (pct) => {
+      if (pct >= 80) return { color: '#4ade80', label: 'Safe (No Fine)' };
+      if (pct >= 65) return { color: '#facc15', label: 'Fine Zone (< 80%)' };
+      return { color: '#ef4444', label: 'Exam Barred (< 65%)' };
+    };
+
+    const currentZone = getZoneMeta(proj.currentPct);
+    const immZone = getZoneMeta(proj.immPct);
+    const eodZone = getZoneMeta(proj.eodPct);
+
+    const milestones = [
+      { pct: 65, tag: 'Exam Min' },
+      { pct: 80, tag: 'No Fine' },
+      { pct: 85, tag: 'Safe' }
+    ].map(({ pct, tag }) => {
+      const m = computeOverallProjection({
+        currentPresent,
+        currentTotal: totalConducted,
+        remainingWorkingDays: semWindow.remainingWorkingDays,
+        targetPct: pct
+      });
+      return {
+        pct,
+        tag,
+        reachable: m.isTargetReachable,
+        days: Math.floor(m.eodMissableHours / 5),
+        remHrs: m.eodMissableHours % 5,
+        hrs: m.eodMissableHours,
+        maxPct: m.maxPossiblePct
+      };
+    });
+
+    return (
+      <div className="tracker-grid">
+        <style>{`
+          .tracker-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.25rem;
+            width: 100%;
+          }
+          .tracker-left, .tracker-right-col {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            min-width: 0;
+          }
+          @media (max-width: 768px) {
+            .tracker-current-stat {
+              width: 100%;
+              text-align: center !important;
+            }
+          }
+          @media (min-width: 900px) {
+            .tracker-grid {
+              grid-template-columns: 1.35fr 1fr;
+              align-items: start;
+            }
+          }
+        `}</style>
+        <div className="tracker-left">
+        {/* Target Selector & Semester Window Info */}
+        <div className="glass-panel" style={{ padding: '1.35rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+            <div>
+              <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.5)' }}>
+                {semWindow.label}
+              </div>
+              <div style={{ fontSize: '1.05rem', color: 'white', fontWeight: '700', marginTop: '0.15rem' }}>
+                {semWindow.remainingWorkingDays} working days left
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(0,0,0,0.25)', padding: '0.25rem', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.06)' }}>
+              {[65, 80, 85].map(pct => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => setTargetPct(pct)}
+                  style={{
+                    padding: '0.35rem 0.75rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    fontSize: '0.8rem',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    background: targetPct === pct ? 'var(--primary)' : 'transparent',
+                    color: targetPct === pct ? 'white' : 'rgba(255,255,255,0.6)'
+                  }}
+                >
+                  {pct}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Semester Progress Bar */}
+          {semWindow.totalWorkingDays > 0 && (
+            <div style={{ marginBottom: '1.1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'rgba(255,255,255,0.5)', marginBottom: '0.35rem' }}>
+                <span>Semester Progress</span>
+                <span>{completedWorkingDays} / {semWindow.totalWorkingDays} working days ({semProgressPct.toFixed(0)}%)</span>
+              </div>
+              <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '999px', overflow: 'hidden' }}>
+                <div style={{ width: `${semProgressPct}%`, height: '100%', background: 'linear-gradient(90deg, #3b82f6, #60a5fa)', borderRadius: '999px', transition: 'width 0.4s ease' }} />
+              </div>
+            </div>
+          )}
+
+          {/* One-line Verdict */}
+          <div style={{
+            padding: '1.1rem 1.25rem',
+            borderRadius: '14px',
+            background: proj.isTargetReachable
+              ? 'linear-gradient(135deg, rgba(74, 222, 128, 0.12), rgba(34, 197, 94, 0.03))'
+              : 'linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(220, 38, 38, 0.03))',
+            border: `1px solid ${proj.isTargetReachable ? 'rgba(74, 222, 128, 0.25)' : 'rgba(239, 68, 68, 0.3)'}`,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1rem',
+            flexWrap: 'wrap'
+          }}>
+            <div style={{ flex: '1 1 220px' }}>
+              {proj.isTargetReachable ? (
+                <div style={{ fontSize: '1.05rem', fontWeight: '600', color: 'white', lineHeight: 1.4 }}>
+                  You can miss{' '}
+                  <span style={{ color: '#4ade80', fontWeight: '800' }}>
+                    {eodMissDays} {eodMissDays === 1 ? 'day' : 'days'}{eodMissRemHrs > 0 ? ` ${eodMissRemHrs}h` : ''}
+                  </span>{' '}
+                  ({proj.eodMissableHours} hrs) and finish ≥ {targetPct}%.
+                </div>
+              ) : (
+                <div style={{ fontSize: '1.05rem', fontWeight: '600', color: 'white', lineHeight: 1.4 }}>
+                  <span style={{ color: '#ef4444', fontWeight: '800' }}>{targetPct}% is out of reach</span> this semester — max possible is{' '}
+                  <span style={{ color: '#facc15', fontWeight: '800' }}>{proj.maxPossiblePct.toFixed(1)}%</span>.
+                </div>
+              )}
+              <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.55)', marginTop: '0.35rem' }}>
+                {proj.currentPct >= targetPct
+                  ? `Right now: ${proj.safeToMissNow} hrs buffer (${proj.currentPct.toFixed(1)}%)`
+                  : `Right now: attend next ${proj.needToAttendNow} hrs to hit ${targetPct}% (${proj.currentPct.toFixed(1)}%)`}
+              </div>
+            </div>
+            <div className="tracker-current-stat" style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.5)' }}>Current</div>
+              <div style={{ fontSize: '1.75rem', fontWeight: '800', color: currentZone.color, lineHeight: 1.1 }}>
+                {proj.currentPct.toFixed(1)}%
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Simple +/- Simulator */}
+        <div className="glass-panel" style={{ padding: '1.35rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.5rem' }}>
+            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: 'white' }}>What-If Simulator</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {(simMissHours > 0 || simAttendHours > 0) && (
+                <button
+                  type="button"
+                  onClick={() => { setSimMissHours(0); setSimAttendHours(0); }}
+                  style={{ background: 'rgba(255,255,255,0.08)', border: 'none', color: 'rgba(255,255,255,0.8)', padding: '0.3rem 0.65rem', borderRadius: '8px', fontSize: '0.75rem', fontWeight: '600', cursor: 'pointer' }}
+                >
+                  Reset
+                </button>
+              )}
+              <div style={{ display: 'flex', background: 'rgba(0,0,0,0.25)', padding: '0.2rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                {['days', 'hours'].map(u => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setSimUnit(u)}
+                    style={{
+                      padding: '0.25rem 0.6rem',
+                      borderRadius: '6px',
+                      border: 'none',
+                      fontSize: '0.75rem',
+                      fontWeight: '600',
+                      textTransform: 'capitalize',
+                      cursor: 'pointer',
+                      background: simUnit === u ? 'rgba(255,255,255,0.14)' : 'transparent',
+                      color: simUnit === u ? 'white' : 'rgba(255,255,255,0.5)'
+                    }}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
+            {/* Miss stepper */}
+            <div style={{ background: 'rgba(0,0,0,0.2)', padding: '0.85rem 1rem', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600' }}>If I Miss</div>
+                <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.4)' }}>
+                  {simUnit === 'days' ? `${simMissHours} hrs` : `${(simMissHours / 5).toFixed(1)} days`}
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <button type="button" onClick={() => setSimMissHours(v => Math.max(0, v - stepSize))} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.05)', color: 'white', fontSize: '1.1rem', cursor: 'pointer' }}>−</button>
+                <span style={{ minWidth: '28px', textAlign: 'center', fontWeight: '800', fontSize: '1.05rem', color: '#ef4444' }}>
+                  {simUnit === 'days' ? (simMissHours % 5 === 0 ? simMissHours / 5 : (simMissHours / 5).toFixed(1)) : simMissHours}
+                </span>
+                <button type="button" onClick={() => setSimMissHours(v => v + stepSize)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.05)', color: 'white', fontSize: '1.1rem', cursor: 'pointer' }}>+</button>
+              </div>
+            </div>
+
+            {/* Attend stepper */}
+            <div style={{ background: 'rgba(0,0,0,0.2)', padding: '0.85rem 1rem', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600' }}>If I Attend</div>
+                <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.4)' }}>
+                  {simUnit === 'days' ? `${simAttendHours} hrs` : `${(simAttendHours / 5).toFixed(1)} days`}
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <button type="button" onClick={() => setSimAttendHours(v => Math.max(0, v - stepSize))} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.05)', color: 'white', fontSize: '1.1rem', cursor: 'pointer' }}>−</button>
+                <span style={{ minWidth: '28px', textAlign: 'center', fontWeight: '800', fontSize: '1.05rem', color: '#4ade80' }}>
+                  {simUnit === 'days' ? (simAttendHours % 5 === 0 ? simAttendHours / 5 : (simAttendHours / 5).toFixed(1)) : simAttendHours}
+                </span>
+                <button type="button" onClick={() => setSimAttendHours(v => v + stepSize)} style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.05)', color: 'white', fontSize: '1.1rem', cursor: 'pointer' }}>+</button>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div style={{ background: 'rgba(255,255,255,0.04)', padding: '0.95rem', borderRadius: '12px', textAlign: 'center' }}>
+              <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Right Now</div>
+              <div style={{ fontSize: '1.65rem', fontWeight: '800', color: immZone.color }}>
+                {proj.immPct.toFixed(1)}%
+              </div>
+              <div style={{ position: 'relative', width: '100%', height: '5px', background: 'rgba(255,255,255,0.08)', borderRadius: '999px', margin: '0.5rem 0 0.4rem', overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, proj.immPct)}%`, height: '100%', background: immZone.color, borderRadius: '999px', transition: 'width 0.3s ease' }} />
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)' }}>{proj.immPresent} / {proj.immTotal} hrs</div>
+            </div>
+            <div style={{ background: 'rgba(255,255,255,0.04)', padding: '0.95rem', borderRadius: '12px', textAlign: 'center' }}>
+              <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>End of Sem</div>
+              <div style={{ fontSize: '1.65rem', fontWeight: '800', color: eodZone.color }}>
+                {proj.eodPct.toFixed(1)}%
+              </div>
+              <div style={{ fontSize: '0.7rem', fontWeight: '700', color: eodZone.color, marginTop: '0.1rem' }}>{eodZone.label}</div>
+              <div style={{ position: 'relative', width: '100%', height: '5px', background: 'rgba(255,255,255,0.08)', borderRadius: '999px', margin: '0.5rem 0 0.4rem', overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, proj.eodPct)}%`, height: '100%', background: eodZone.color, borderRadius: '999px', transition: 'width 0.3s ease' }} />
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.45)' }}>if you attend the rest</div>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        {/* Right Column: Target Milestones + Watched Subjects */}
+        <div className="tracker-right-col">
+          {/* Leave Budget by Target */}
+          <div className="glass-panel" style={{ padding: '1.35rem' }}>
+            <div style={{ marginBottom: '0.85rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: 'white' }}>Leave Budget by Goal</h3>
+              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>How many days you can miss for each target</div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
+              {milestones.map(m => {
+                const isSelected = targetPct === m.pct;
+                return (
+                  <button
+                    key={m.pct}
+                    type="button"
+                    onClick={() => setTargetPct(m.pct)}
+                    style={{
+                      padding: '0.8rem 0.5rem',
+                      borderRadius: '12px',
+                      border: isSelected ? '1px solid rgba(59, 130, 246, 0.7)' : '1px solid rgba(255,255,255,0.07)',
+                      background: isSelected ? 'rgba(59, 130, 246, 0.14)' : 'rgba(0,0,0,0.2)',
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    <div style={{ fontSize: '0.75rem', fontWeight: '700', color: isSelected ? '#93c5fd' : 'rgba(255,255,255,0.55)' }}>
+                      {m.pct}% • {m.tag}
+                    </div>
+                    <div style={{ fontSize: '1.15rem', fontWeight: '800', color: m.reachable ? '#4ade80' : '#ef4444', marginTop: '0.25rem' }}>
+                      {m.reachable ? `${m.days}d${m.remHrs > 0 ? ` ${m.remHrs}h` : ''}` : 'N/A'}
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)', marginTop: '0.15rem' }}>
+                      {m.reachable ? `${m.hrs} hrs` : `Max ${m.maxPct.toFixed(0)}%`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Optional Watched Subjects */}
+          <div className="glass-panel" style={{ padding: '1.35rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: 'white' }}>Watched Subjects</h3>
+              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>Optional — only for subjects with strict rules</div>
+            </div>
+            {subjectWise.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAddWatch(v => !v)}
+                style={{ background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.4)', color: '#93c5fd', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer' }}
+              >
+                {showAddWatch ? 'Cancel' : '+ Track Subject'}
+              </button>
+            )}
+          </div>
+
+          {!showAddWatch && watchedSubjects.length === 0 && (
+            <div style={{ padding: '1.25rem 1rem', borderRadius: '12px', background: 'rgba(0,0,0,0.18)', border: '1px dashed rgba(255,255,255,0.1)', textAlign: 'center', fontSize: '0.8rem', color: 'rgba(255,255,255,0.45)' }}>
+              No subjects tracked yet. Add one if a professor or course enforces its own minimum %.
+            </div>
+          )}
+
+          {showAddWatch && (
+            <form onSubmit={handleAddWatched} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem', background: 'rgba(0,0,0,0.2)', padding: '0.75rem', borderRadius: '10px' }}>
+              <select
+                value={watchCode}
+                onChange={(e) => setWatchCode(e.target.value)}
+                required
+                style={{ flex: '1 1 180px', padding: '0.5rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: '#111827', color: 'white', fontSize: '0.85rem' }}
+              >
+                <option value="">Select subject...</option>
+                {subjectWise.map(s => (
+                  <option key={s.code} value={s.code}>{formatSubjectName(s.desc)}</option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min="1"
+                max="99"
+                value={watchTarget}
+                onChange={(e) => setWatchTarget(e.target.value)}
+                placeholder="Min %"
+                style={{ width: '80px', padding: '0.5rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: '#111827', color: 'white', fontSize: '0.85rem', textAlign: 'center' }}
+              />
+              <button type="submit" style={{ padding: '0.5rem 0.9rem', borderRadius: '8px', border: 'none', background: 'var(--primary)', color: 'white', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
+                Add
+              </button>
+            </form>
+          )}
+
+          {watchedSubjects.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {watchedSubjects.map(w => {
+                const live = subjectWise.find(s => s.code === w.code);
+                if (!live) return null;
+                const attended = (live.present || 0) + (live.ml || 0) + (live.od || 0);
+                const total = live.total || 0;
+                const pct = total > 0 ? (attended / total) * 100 : 100;
+                const t = w.targetPct / 100;
+                const canMiss = pct >= w.targetPct && t > 0 ? Math.max(0, Math.floor((attended - t * total) / t)) : 0;
+                const needHrs = pct < w.targetPct && t < 1 ? Math.max(0, Math.ceil((t * total - attended) / (1 - t))) : 0;
+                const ok = pct >= w.targetPct;
+
+                return (
+                  <div key={w.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.75rem 0.9rem', background: 'rgba(0,0,0,0.2)', borderRadius: '10px', border: `1px solid ${ok ? 'rgba(74, 222, 128, 0.2)' : 'rgba(239, 68, 68, 0.25)'}` }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.9rem', fontWeight: '600', color: 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{formatSubjectName(live.desc)}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>
+                        Current: <strong style={{ color: ok ? '#4ade80' : '#ef4444' }}>{pct.toFixed(1)}%</strong> • Target: {w.targetPct}%
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                      <span style={{
+                        fontSize: '0.75rem',
+                        fontWeight: '700',
+                        padding: '0.25rem 0.55rem',
+                        borderRadius: '999px',
+                        background: ok ? 'rgba(74, 222, 128, 0.15)' : 'rgba(239, 68, 68, 0.18)',
+                        color: ok ? '#4ade80' : '#ef4444'
+                      }}>
+                        {ok ? `Can miss ${canMiss}h` : `Need ${needHrs}h`}
+                      </span>
+                      <button type="button" onClick={() => handleRemoveWatched(w.code)} aria-label="Remove" style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: '1.1rem', cursor: 'pointer', padding: '0 4px' }}>×</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <main className="main-container animate-slide-up" style={{ justifyContent: 'flex-start' }}>
 
       {/* Header */}
       <div className="desktop-view sticky-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h1 className="text-gradient" style={{ fontSize: '2rem', margin: 0 }}>Attendance</h1>
-        <div style={{ position: 'relative', display: 'flex', background: 'rgba(0,0,0,0.2)', padding: '0.35rem', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.05)', width: '320px' }}>
+        <div style={{ position: 'relative', display: 'flex', background: 'rgba(0,0,0,0.2)', padding: '0.35rem', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.05)', width: '400px' }}>
             <div style={{
                 position: 'absolute', top: '0.35rem', bottom: '0.35rem',
                 left: '0.35rem',
-                width: 'calc(50% - 0.35rem)',
+                width: 'calc(33.333% - 0.23rem)',
                 background: 'var(--primary)',
                 borderRadius: '10px',
-                transform: activeTab === 'hourWise' ? 'translateX(0)' : 'translateX(100%)',
+                transform: activeTab === 'hourWise' ? 'translateX(0)' : (activeTab === 'subjectWise' ? 'translateX(100%)' : 'translateX(200%)'),
                 willChange: 'transform',
                 transition: 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.5s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.5s cubic-bezier(0.22, 1, 0.36, 1)'
             }} />
             <button 
                 onClick={() => { setSlideDirection('left'); setActiveTab('hourWise'); }}
-                style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 1rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'hourWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
+                style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 0.75rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'hourWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
             >
                 Hour Wise
             </button>
             <button 
-                onClick={() => { setSlideDirection('right'); setActiveTab('subjectWise'); }}
-                style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 1rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'subjectWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
+                onClick={() => { setSlideDirection(activeTab === 'hourWise' ? 'right' : 'left'); setActiveTab('subjectWise'); }}
+                style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 0.75rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'subjectWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
             >
                 Subject Wise
+            </button>
+            <button 
+                onClick={() => { setSlideDirection('right'); setActiveTab('tracker'); }}
+                style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 0.75rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'tracker' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
+            >
+                Tracker
             </button>
         </div>
       </div>
@@ -625,29 +1085,35 @@ export default function DashboardPage() {
           <div style={{
               position: 'absolute', top: '0.35rem', bottom: '0.35rem',
               left: '0.35rem',
-              width: 'calc(50% - 0.35rem)',
+              width: 'calc(33.333% - 0.23rem)',
               background: 'var(--primary)',
               borderRadius: '10px',
-              transform: activeTab === 'hourWise' ? 'translateX(0)' : 'translateX(100%)',
+              transform: activeTab === 'hourWise' ? 'translateX(0)' : (activeTab === 'subjectWise' ? 'translateX(100%)' : 'translateX(200%)'),
               willChange: 'transform',
               transition: 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.5s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.5s cubic-bezier(0.22, 1, 0.36, 1)'
           }} />
           <button 
               onClick={() => { setSlideDirection('left'); setActiveTab('hourWise'); }}
-              style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 1rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'hourWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
+              style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 0.5rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'hourWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.85rem' }}
           >
               Hour Wise
           </button>
           <button 
-              onClick={() => { setSlideDirection('right'); setActiveTab('subjectWise'); }}
-              style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 1rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'subjectWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.9rem' }}
+              onClick={() => { setSlideDirection(activeTab === 'hourWise' ? 'right' : 'left'); setActiveTab('subjectWise'); }}
+              style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 0.5rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'subjectWise' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.85rem' }}
           >
               Subject Wise
+          </button>
+          <button 
+              onClick={() => { setSlideDirection('right'); setActiveTab('tracker'); }}
+              style={{ textAlign: 'center', width: '100%', position: 'relative', zIndex: 1, padding: '0.5rem 0.5rem', borderRadius: '10px', border: 'none', background: 'transparent', color: activeTab === 'tracker' ? 'white' : 'rgba(255,255,255,0.6)', fontWeight: '600', cursor: 'pointer', transition: 'color 0.3s', fontSize: '0.85rem' }}
+          >
+              Tracker
           </button>
       </div>
 
       <div key={activeTab} className={slideDirection ? (slideDirection === 'left' ? 'animate-slide-left' : 'animate-slide-right') : ''}>
-        {activeTab === 'hourWise' ? renderHourWise() : renderSubjectWise()}
+        {activeTab === 'hourWise' ? renderHourWise() : (activeTab === 'subjectWise' ? renderSubjectWise() : renderTracker())}
       </div>
       
     </main>

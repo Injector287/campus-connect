@@ -6,8 +6,8 @@ export function getCacheStatus(lastSyncDate, force = false) {
   const now = new Date();
   const diffMinutes = (now.getTime() - lastSyncDate.getTime()) / (1000 * 60);
 
-  // Hard cooldown for forced refreshes (anti-spam)
-  const COOLDOWN_MINUTES = 5;
+  // Hard cooldown for forced refreshes (anti-spam) — temporarily disabled (was 5)
+  const COOLDOWN_MINUTES = 0;
   const cooldownRemaining = Math.max(0, Math.ceil(COOLDOWN_MINUTES - diffMinutes));
 
   if (force) {
