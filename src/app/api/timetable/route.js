@@ -95,6 +95,8 @@ export async function GET(request) {
       mergedTimetable[ct.dayOrder][ct.period] = ct.subject;
     }
 
+    const classTimetableSnapshot = JSON.parse(JSON.stringify(mergedTimetable));
+
     // 3. Overlay Personal Overrides
     for (const ut of userTimetables) {
       if (!mergedTimetable[ut.dayOrder]) mergedTimetable[ut.dayOrder] = {};
@@ -106,6 +108,7 @@ export async function GET(request) {
       title: classId,
       timings: isShift1 ? shift1Timings : shift2Timings,
       timetable: mergedTimetable,
+      classTimetable: classTimetableSnapshot,
       userOverrides: userTimetables.map(u => ({ dayOrder: u.dayOrder, period: u.period, subject: u.subject })),
       aliases: aliasesMap
     });

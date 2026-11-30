@@ -6,11 +6,13 @@
  * and a dynamic 6-day-order x 5-period timetable with inline/bulk editing and subject aliases.
  */
 import React, { useState, useMemo, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
+import useSWR from 'swr';
+import { fetcher } from '@/utils/fetcher';
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 import calendarData from '../../calendar.json';
-import timetableData from '../utils/timetable.json';
 import { useTabState } from '@/hooks/useTabState'
 
 const MONTHS_LIST = [
@@ -44,18 +46,25 @@ export default function CalendarPage() {
     const topHeaderRef = React.useRef(null);
     const [topHeaderHeight, setTopHeaderHeight] = useState(0);
 
-    const [dynamicTimetable, setDynamicTimetable] = useState(timetableData);
-    const [isTimetableLoading, setIsTimetableLoading] = useState(false);
+    const { data: swrTimetable, isLoading: isTimetableLoading, mutate: mutateTimetable } = useSWR('/api/timetable', fetcher, { revalidateOnFocus: false });
+    const { data: swrGrades } = useSWR('/api/grades', fetcher, { revalidateOnFocus: false });
+    const dynamicTimetable = swrTimetable?.success ? swrTimetable : null;
+    const subjectsList = useMemo(() => (
+        swrGrades?.success && Array.isArray(swrGrades.internalMarks)
+            ? swrGrades.internalMarks.map(s => ({ code: s.code, desc: s.desc }))
+            : []
+    ), [swrGrades]);
     
     const pathname = usePathname();
     const isVisible = pathname === '/dashboard/calendar';
     const [editModal, setEditModal] = useState(null); // { dayOrder, period, subject }
-    const [subjectsList, setSubjectsList] = useState([]);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [selectedSubject, setSelectedSubject] = useState('');
     const [isEditMode, setIsEditMode] = useState(false);
     const [draftTimetable, setDraftTimetable] = useState({});
     const [isSavingBulk, setIsSavingBulk] = useState(false);
+    const [showSyncModal, setShowSyncModal] = useState(false);
+    const [isSyncingClass, setIsSyncingClass] = useState(false);
     const longPressTimerRef = React.useRef(null);
     const [currentTime, setCurrentTime] = useState(new Date());
     const [viewportHeight, setViewportHeight] = useState('100vh');
@@ -98,32 +107,8 @@ export default function CalendarPage() {
     const nowMinutes = currentTime.getHours() * 60 + currentTime.getMinutes();
 
     const fetchTimetableAndSubjects = async () => {
-        setIsTimetableLoading(true);
-        try {
-            const [timeRes, gradesRes] = await Promise.all([
-                fetch('/api/timetable'),
-                fetch('/api/grades')
-            ]);
-            
-            const timeData = await timeRes.json();
-            if (timeData.success) setDynamicTimetable(timeData);
-
-            const gradesData = await gradesRes.json();
-            if (gradesData.success && gradesData.internalMarks) {
-                setSubjectsList(gradesData.internalMarks.map(s => ({ code: s.code, desc: s.desc })));
-            }
-        } catch (err) {
-            console.error('Failed to fetch data:', err);
-        } finally {
-            setIsTimetableLoading(false);
-        }
+        await mutateTimetable();
     };
-
-    useEffect(() => {
-        if (activeView === 'timetable') {
-            fetchTimetableAndSubjects();
-        }
-    }, [activeView]);
 
     const handleSaveOverride = async (e) => {
         e.preventDefault();
@@ -144,15 +129,26 @@ export default function CalendarPage() {
         }
     };
 
-    const handleSyncClass = async () => {
-        if (!confirm('Are you sure you want to remove all personal overrides and sync with the class consensus?')) return;
+    const handleSyncClass = () => {
+        if (!dynamicTimetable) return;
+        setShowSyncModal(true);
+    };
+
+    const handleConfirmSync = async () => {
+        setIsSyncingClass(true);
         try {
             await fetch('/api/timetable', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'sync' }) });
-            fetchTimetableAndSubjects();
-        } catch (err) {}
+            setShowSyncModal(false);
+            await fetchTimetableAndSubjects();
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setIsSyncingClass(false);
+        }
     };
 
     const enterEditMode = () => {
+        if (!dynamicTimetable) return;
         setDraftTimetable(JSON.parse(JSON.stringify(dynamicTimetable.timetable || {})));
         setIsEditMode(true);
     };
@@ -435,8 +431,8 @@ export default function CalendarPage() {
                         </div>
 
                         {activeView === 'timetable' && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingTop: '0.5rem' }}>
-                                <div style={{ display: 'flex', gap: '0.5rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', msOverflowStyle: 'none', scrollbarWidth: 'none', flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', paddingTop: '0.5rem' }}>
+                                <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', msOverflowStyle: 'none', scrollbarWidth: 'none', flex: 1 }}>
                                     {[1,2,3,4,5,6].map(day => {
                                         const isSelected = selectedDayOrder === day.toString();
                                         const isToday = todayDayOrder === day.toString();
@@ -458,8 +454,59 @@ export default function CalendarPage() {
                                         );
                                     })}
                                 </div>
-                                <button onClick={handleSyncClass} style={{ padding: '0.85rem', borderRadius: '12px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer' }} title="Sync with Class">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.26l5.57 5.57"/></svg>
+                                <button
+                                    onClick={() => isEditMode ? handleBulkSave() : enterEditMode()}
+                                    disabled={isSavingBulk}
+                                    style={{
+                                        padding: '0.55rem',
+                                        borderRadius: '10px',
+                                        background: isEditMode ? 'rgba(74, 222, 128, 0.2)' : 'rgba(255,255,255,0.05)',
+                                        color: isEditMode ? '#4ade80' : 'white',
+                                        border: isEditMode ? '1px solid rgba(74, 222, 128, 0.5)' : '1px solid rgba(255,255,255,0.1)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0,
+                                        cursor: isSavingBulk ? 'wait' : 'pointer'
+                                    }}
+                                    title={isEditMode ? 'Save Timetable' : 'Edit Timetable'}
+                                >
+                                    {isEditMode ? (
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                            <polyline points="20 6 9 17 4 12"></polyline>
+                                        </svg>
+                                    ) : (
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M12 20h9"></path>
+                                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                                        </svg>
+                                    )}
+                                </button>
+                                <button
+                                    onClick={() => isEditMode ? cancelEditMode() : handleSyncClass()}
+                                    disabled={isSavingBulk}
+                                    style={{
+                                        padding: '0.55rem',
+                                        borderRadius: '10px',
+                                        background: isEditMode ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255,255,255,0.05)',
+                                        color: isEditMode ? '#ef4444' : 'white',
+                                        border: isEditMode ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid rgba(255,255,255,0.1)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0,
+                                        cursor: isSavingBulk ? 'wait' : 'pointer'
+                                    }}
+                                    title={isEditMode ? 'Cancel Edit' : 'Sync with Class'}
+                                >
+                                    {isEditMode ? (
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                                        </svg>
+                                    ) : (
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.26l5.57 5.57"/></svg>
+                                    )}
                                 </button>
                             </div>
                         )}
@@ -795,26 +842,10 @@ export default function CalendarPage() {
                             <div key="timetable-view" className={viewSlideDir === 'right' ? "animate-slide-right" : ""} style={{ display: 'block', height: '100%' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.5rem 0', height: '100%' }}>
                                 <div className="mobile-view" style={{ flexDirection: 'column', height: 'auto' }}>
-                                        {/* Mobile Timetable Actions */}
-                                        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: '0.5rem', gap: '0.5rem' }}>
-                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                {isEditMode ? (
-                                                    <>
-                                                        <button onClick={cancelEditMode} disabled={isSavingBulk} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>Cancel</button>
-                                                        <button onClick={handleBulkSave} disabled={isSavingBulk} style={{ background: '#4ade80', border: 'none', color: '#0f172a', fontWeight: '700', padding: '0.4rem 0.85rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>{isSavingBulk ? 'Saving...' : 'Save All'}</button>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <button onClick={enterEditMode} style={{ background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.4)', color: '#93c5fd', fontWeight: '600', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>Edit All</button>
-                                                        <button onClick={handleSyncClass} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: 'white', padding: '0.4rem 0.75rem', borderRadius: '8px', fontSize: '0.75rem', cursor: 'pointer' }}>Sync</button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
                                         {/* Timetable List */}
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', height: '100%' }}>
                                             {(() => {
-                                                if (isTimetableLoading && !dynamicTimetable.userOverrides) {
+                                                if (!dynamicTimetable) {
                                                     return Array(5).fill(0).map((_, i) => (
                                                         <div key={`skel-${i}`} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '1.25rem 1rem', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '16px', minHeight: '85px' }}>
                                                             <div className="skeleton" style={{ width: '42px', height: '42px', borderRadius: '12px', flexShrink: 0 }}></div>
@@ -825,7 +856,7 @@ export default function CalendarPage() {
                                                         </div>
                                                     ));
                                                 }
-                                                const dayTimetable = dynamicTimetable.timetable[selectedDayOrder];
+                                                const dayTimetable = dynamicTimetable.timetable?.[selectedDayOrder];
                                                 if (!dayTimetable) return <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: '2rem' }}>No timetable available for Day {selectedDayOrder}</div>;
                                                 
                                                 const periods = [
@@ -965,13 +996,17 @@ export default function CalendarPage() {
                                             {['1', '2', '3', '4', '5'].map(p => (
                                                 <div key={p} style={{ padding: '1rem', borderRight: p !== '5' ? '1px solid rgba(255,255,255,0.1)' : 'none', textAlign: 'center' }}>
                                                     <div>{p}</div>
-                                                    <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', marginTop: '4px' }}>{dynamicTimetable.timings[p]}</div>
+                                                    <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', marginTop: '4px' }}>{dynamicTimetable?.timings?.[p] || ''}</div>
                                                 </div>
                                             ))}
                                         </div>
                                         
                                         <div style={{ display: 'grid', gridTemplateRows: 'repeat(6, 1fr)', flex: 1, minHeight: 0 }}>
-                                            {[1, 2, 3, 4, 5, 6].map((day, rowIndex) => (
+                                            {!dynamicTimetable ? (
+                                                <div style={{ gridRow: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.5)' }}>
+                                                    Loading your timetable...
+                                                </div>
+                                            ) : [1, 2, 3, 4, 5, 6].map((day, rowIndex) => (
                                                 <div key={day} style={{ 
                                                     display: 'grid', gridTemplateColumns: '100px repeat(5, 1fr)', 
                                                     borderBottom: rowIndex !== 5 ? '1px solid rgba(255,255,255,0.05)' : 'none',
@@ -1090,6 +1125,230 @@ export default function CalendarPage() {
                 </button>
             )}
 
+            {/* Sync Class Preview Popup */}
+            {showSyncModal && dynamicTimetable && typeof document !== 'undefined' && createPortal(
+                <div
+                    onClick={() => !isSyncingClass && setShowSyncModal(false)}
+                    style={{
+                        position: 'fixed',
+                        inset: 0,
+                        background: 'rgba(0, 0, 0, 0.75)',
+                        backdropFilter: 'blur(6px)',
+                        zIndex: 9999,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '1rem',
+                        animation: 'ttSyncFadeIn 0.18s ease-out'
+                    }}
+                >
+                    <style>{`
+                        @keyframes ttSyncFadeIn {
+                            from { opacity: 0; }
+                            to { opacity: 1; }
+                        }
+                        @keyframes ttSyncPopIn {
+                            from { opacity: 0; transform: scale(0.94) translateY(8px); }
+                            to { opacity: 1; transform: scale(1) translateY(0); }
+                        }
+                        .sync-desktop-preview { display: block; }
+                        .sync-mobile-preview { display: none; }
+                        @media (max-width: 768px) {
+                            .sync-desktop-preview { display: none; }
+                            .sync-mobile-preview { display: flex; flex-direction: column; gap: 1rem; }
+                        }
+                    `}</style>
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%',
+                            maxWidth: '820px',
+                            maxHeight: '88vh',
+                            background: 'linear-gradient(160deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98))',
+                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                            borderRadius: '20px',
+                            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
+                            overflow: 'hidden',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            animation: 'ttSyncPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                        }}
+                    >
+                        <div style={{
+                            padding: '1rem 1.25rem',
+                            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.75rem'
+                        }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '700', color: 'white' }}>Sync with Class Timetable?</h3>
+                                <div style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.55)', marginTop: '0.2rem' }}>
+                                    Preview of your section&apos;s timetable (Replaces current timetable)
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                                <button
+                                    type="button"
+                                    onClick={handleConfirmSync}
+                                    disabled={isSyncingClass}
+                                    title="Confirm Sync"
+                                    aria-label="Confirm Sync"
+                                    style={{
+                                        width: '34px',
+                                        height: '34px',
+                                        borderRadius: '10px',
+                                        background: 'rgba(74, 222, 128, 0.2)',
+                                        border: '1px solid rgba(74, 222, 128, 0.5)',
+                                        color: '#4ade80',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        cursor: isSyncingClass ? 'wait' : 'pointer'
+                                    }}
+                                >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                        <polyline points="20 6 9 17 4 12"></polyline>
+                                    </svg>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSyncModal(false)}
+                                    disabled={isSyncingClass}
+                                    title="Cancel"
+                                    aria-label="Cancel"
+                                    style={{
+                                        width: '34px',
+                                        height: '34px',
+                                        borderRadius: '10px',
+                                        background: 'rgba(239, 68, 68, 0.2)',
+                                        border: '1px solid rgba(239, 68, 68, 0.5)',
+                                        color: '#ef4444',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        cursor: isSyncingClass ? 'wait' : 'pointer'
+                                    }}
+                                >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div style={{ overflowY: 'auto', padding: '1rem 1.25rem', flex: 1 }}>
+                            {/* Desktop Table Preview */}
+                            <div className="sync-desktop-preview" style={{ overflowX: 'auto' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', textAlign: 'center' }}>
+                                    <thead>
+                                        <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)' }}>
+                                            <th style={{ padding: '0.65rem 0.5rem', textAlign: 'left' }}>Day</th>
+                                            {['1', '2', '3', '4', '5'].map(p => (
+                                                <th key={p} style={{ padding: '0.65rem 0.5rem' }}>
+                                                    <div>Period {p}</div>
+                                                    <div style={{ fontSize: '0.7rem', fontWeight: '500', color: 'rgba(255,255,255,0.4)', marginTop: '2px', whiteSpace: 'nowrap' }}>
+                                                        {dynamicTimetable.timings?.[p] || ''}
+                                                    </div>
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {['1', '2', '3', '4', '5', '6'].map(day => {
+                                            const previewRow = dynamicTimetable.classTimetable?.[day] || {};
+                                            const currentRow = dynamicTimetable.timetable?.[day] || {};
+                                            return (
+                                                <tr key={day} style={{ borderBottom: day === '6' ? 'none' : '1px solid rgba(255,255,255,0.06)' }}>
+                                                    <td style={{ padding: '0.75rem 0.5rem', fontWeight: '700', color: 'rgba(255,255,255,0.9)', textAlign: 'left', whiteSpace: 'nowrap' }}>
+                                                        Day {day}
+                                                    </td>
+                                                    {['1', '2', '3', '4', '5'].map(p => {
+                                                        const raw = previewRow[p] || '-';
+                                                        const display = raw !== '-' && dynamicTimetable.aliases?.[raw] ? dynamicTimetable.aliases[raw] : raw;
+                                                        const willChange = (currentRow[p] || '-') !== raw;
+                                                        return (
+                                                            <td
+                                                                key={p}
+                                                                title={raw}
+                                                                style={{
+                                                                    padding: '0.75rem 0.5rem',
+                                                                    color: willChange ? '#93c5fd' : 'rgba(255,255,255,0.85)',
+                                                                    fontWeight: willChange ? '700' : '500',
+                                                                    background: willChange ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
+                                                                    borderRadius: '6px'
+                                                                }}
+                                                            >
+                                                                {display}
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Mobile Scrollable Day-by-Day List */}
+                            <div className="sync-mobile-preview">
+                                {['1', '2', '3', '4', '5', '6'].map(day => {
+                                    const previewRow = dynamicTimetable.classTimetable?.[day] || {};
+                                    const currentRow = dynamicTimetable.timetable?.[day] || {};
+                                    return (
+                                        <div key={day} style={{ background: 'rgba(0,0,0,0.22)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '14px', overflow: 'hidden' }}>
+                                            <div style={{ padding: '0.6rem 0.9rem', background: 'rgba(255,255,255,0.05)', borderBottom: '1px solid rgba(255,255,255,0.06)', fontSize: '0.82rem', fontWeight: '800', color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                                Day Order {day}
+                                            </div>
+                                            <div>
+                                                {['1', '2', '3', '4', '5'].map((p, idx) => {
+                                                    const raw = previewRow[p] || '-';
+                                                    const display = raw !== '-' && dynamicTimetable.aliases?.[raw] ? dynamicTimetable.aliases[raw] : raw;
+                                                    const willChange = (currentRow[p] || '-') !== raw;
+                                                    const timeStr = dynamicTimetable.timings?.[p] || '';
+                                                    return (
+                                                        <div key={p} style={{
+                                                            padding: '0.65rem 0.9rem',
+                                                            borderBottom: idx === 4 ? 'none' : '1px solid rgba(255,255,255,0.05)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            gap: '0.75rem',
+                                                            background: willChange ? 'rgba(59, 130, 246, 0.1)' : 'transparent'
+                                                        }}>
+                                                            <div style={{
+                                                                width: '26px', height: '26px', borderRadius: '8px',
+                                                                background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.8)',
+                                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                                fontSize: '0.75rem', fontWeight: '700', flexShrink: 0
+                                                            }}>
+                                                                {p}
+                                                            </div>
+                                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                                <div style={{ fontSize: '0.85rem', fontWeight: willChange ? '700' : '600', color: willChange ? '#93c5fd' : 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                    {display}
+                                                                </div>
+                                                                {timeStr && (
+                                                                    <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.45)', marginTop: '0.1rem' }}>
+                                                                        {timeStr}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+
             {/* Edit Modal */}
             {editModal && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}>
@@ -1152,7 +1411,7 @@ export default function CalendarPage() {
                             />
                             <div style={{ display: 'flex', gap: '1rem' }}>
                                 <button type="button" onClick={() => setEditModal(null)} style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'white', cursor: 'pointer' }}>Cancel</button>
-                                <button type="submit" style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: 'none', background: 'var(--primary)', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>Save Override</button>
+                                <button type="submit" style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: 'none', background: 'var(--primary)', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>Save</button>
                             </div>
                         </form>
                     </div>

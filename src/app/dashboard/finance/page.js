@@ -286,11 +286,11 @@ export default function FinancePage() {
       <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
         {sortedHistory.map((item, idx) => (
           <div key={idx} style={{
-            padding: '1.15rem 1.25rem',
+            padding: '1.35rem 1.35rem',
             borderBottom: idx === sortedHistory.length - 1 ? 'none' : '1px solid var(--glass-border)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.7rem'
+            gap: '1rem'
           }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', minWidth: 0 }}>
@@ -305,16 +305,16 @@ export default function FinancePage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
               <div>
-                <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Date</div>
-                <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{item.receiptDate || '-'}</div>
+                <div style={{ fontSize: '0.64rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Date</div>
+                <div style={{ fontSize: '0.82rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.22rem', whiteSpace: 'nowrap' }}>{item.receiptDate || '-'}</div>
               </div>
               <div>
-                <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Mode</div>
-                <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{item.paymentMode || '-'}</div>
+                <div style={{ fontSize: '0.64rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Mode</div>
+                <div style={{ fontSize: '0.82rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.22rem', whiteSpace: 'nowrap' }}>{item.paymentMode || '-'}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '0.62rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Receipt No</div>
-                <div style={{ fontSize: '0.76rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.1rem', whiteSpace: 'nowrap' }}>{item.receiptNo || '-'}</div>
+                <div style={{ fontSize: '0.64rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'rgba(255,255,255,0.45)' }}>Receipt No</div>
+                <div style={{ fontSize: '0.8rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.22rem', whiteSpace: 'nowrap' }}>{item.receiptNo || '-'}</div>
               </div>
             </div>
           </div>
@@ -331,7 +331,75 @@ export default function FinancePage() {
     }
 
     return (
-      <div className="glass-panel" style={{ padding: '0', overflow: 'hidden' }}>
+      <>
+      {/* Desktop Table View (matches Paid tab) */}
+      <div className="desktop-view glass-panel" style={{ padding: '0', overflow: 'hidden', marginBottom: '2rem' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                  <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                      <th style={{ width: '24%', padding: '1.25rem', color: 'rgba(255,255,255,0.5)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Fee Type</th>
+                      <th style={{ width: '12%', padding: '1.25rem', color: 'rgba(255,255,255,0.5)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>Date</th>
+                      <th style={{ width: '16%', padding: '1.25rem', color: 'rgba(255,255,255,0.5)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>Mode</th>
+                      <th style={{ width: '16%', padding: '1.25rem', color: 'rgba(255,255,255,0.5)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>Receipt No</th>
+                      <th style={{ width: '18%', padding: '1.25rem', color: 'rgba(255,255,255,0.5)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>Status</th>
+                      <th style={{ width: '14%', padding: '1.25rem', color: 'rgba(255,255,255,0.5)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Amount</th>
+                  </tr>
+              </thead>
+              <tbody>
+                  {transactions.map((tx, idx) => {
+                      const isApproved = tx.status && tx.status.toLowerCase().includes('approved');
+                      const statusColor = isApproved ? '#4ade80' : '#ef4444';
+                      const bgLight = isApproved ? 'rgba(74, 222, 128, 0.1)' : 'rgba(239, 68, 68, 0.1)';
+                      return (
+                          <tr key={idx} style={{ borderBottom: idx === transactions.length - 1 ? 'none' : '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' }}
+                              onMouseOver={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
+                              onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
+                          >
+                              <td style={{ padding: '1.25rem' }}>
+                                  <span style={{ fontWeight: '700', color: 'white', fontSize: '0.95rem' }}>{tx.feeType}</span>
+                              </td>
+                              <td style={{ padding: '1.25rem', textAlign: 'center', fontWeight: '500', color: 'rgba(255,255,255,0.8)', whiteSpace: 'nowrap' }}>
+                                  {tx.receiptDate || '-'}
+                              </td>
+                              <td style={{ padding: '1.25rem', textAlign: 'center', fontWeight: '500', color: 'rgba(255,255,255,0.8)' }}>
+                                  {tx.paymentMode || '-'}
+                              </td>
+                              <td style={{ padding: '1.25rem', textAlign: 'center', fontWeight: '500', color: 'rgba(255,255,255,0.8)' }}>
+                                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem' }}>
+                                      <span>{tx.receiptNo || '-'}</span>
+                                      {tx.ackUrl && (
+                                          <a
+                                              href="#"
+                                              onClick={(e) => handleDownloadReceipt(e, tx.ackUrl, tx.receiptNo)}
+                                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--glass-border)', borderRadius: '6px', textDecoration: 'none', cursor: downloadingReceipt === tx.receiptNo ? 'wait' : 'pointer' }}
+                                          >
+                                              {downloadingReceipt === tx.receiptNo ? 'Generating...' : 'Receipt'}
+                                          </a>
+                                      )}
+                                  </div>
+                              </td>
+                              <td style={{ padding: '1.25rem', textAlign: 'center' }}>
+                                  <span style={{
+                                      display: 'inline-block',
+                                      fontSize: '0.68rem', fontWeight: '700', textTransform: 'uppercase',
+                                      color: statusColor, background: bgLight, padding: '0.25rem 0.55rem', borderRadius: '6px'
+                                  }}>
+                                      {tx.status || '-'}
+                                  </span>
+                              </td>
+                              <td style={{ padding: '1.25rem', textAlign: 'right', fontWeight: '800', color: 'white', whiteSpace: 'nowrap' }}>
+                                  ₹{tx.amount}
+                              </td>
+                          </tr>
+                      );
+                  })}
+              </tbody>
+          </table>
+      </div>
+
+      {/* Mobile View (unchanged) */}
+      <div className="mobile-view" style={{ width: '100%', flexDirection: 'column' }}>
+      <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
         {transactions.map((tx, idx) => {
           const isApproved = tx.status && tx.status.toLowerCase().includes('approved');
           const statusColor = isApproved ? '#4ade80' : '#ef4444';
@@ -401,6 +469,8 @@ export default function FinancePage() {
           )
         })}
       </div>
+      </div>
+      </>
     )
   }
 

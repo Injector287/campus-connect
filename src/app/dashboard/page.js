@@ -6,6 +6,7 @@
  * fee/library reminders, and quick links to all student ERP modules.
  */
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import useSWR from 'swr';
 import { useRouter } from 'next/navigation';
 import { fetcher } from '@/utils/fetcher';
@@ -81,6 +82,30 @@ export default function DashboardHomePage() {
     const { data: timetableData, mutate: mutateTimetable } = useSWR('/api/timetable', fetcher);
     const { data: profileData, mutate: mutateProfile } = useSWR('/api/profile', fetcher);
     const { data: gradesData, mutate: mutateGrades } = useSWR('/api/grades', fetcher);
+    const { data: announcements } = useSWR('/api/announcements', fetcher);
+
+    const [seenAnnouncementIds, setSeenAnnouncementIds] = useState(() => {
+        if (typeof window === 'undefined') return [];
+        try {
+            const saved = localStorage.getItem('erp_seen_announcements');
+            return saved ? JSON.parse(saved) : [];
+        } catch {
+            return [];
+        }
+    });
+
+    const unseenAnnouncements = Array.isArray(announcements)
+        ? announcements.filter(a => !seenAnnouncementIds.includes(a.id))
+        : [];
+
+    const dismissAnnouncements = () => {
+        if (unseenAnnouncements.length === 0) return;
+        const nextSeen = Array.from(new Set([...seenAnnouncementIds, ...unseenAnnouncements.map(a => a.id)]));
+        setSeenAnnouncementIds(nextSeen);
+        try {
+            localStorage.setItem('erp_seen_announcements', JSON.stringify(nextSeen));
+        } catch {}
+    };
 
     const [liveMins, setLiveMins] = useState(0);
     const [liveCooldown, setLiveCooldown] = useState(0);
@@ -90,6 +115,7 @@ export default function DashboardHomePage() {
     const [showHourlyWeather, setShowHourlyWeather] = useState(false);
     const [weatherInteracted, setWeatherInteracted] = useState(false);
     const [showRemindersModal, setShowRemindersModal] = useState(false);
+    const [showWeatherModal, setShowWeatherModal] = useState(false);
     const weatherScrollRef = useRef(null);
 
     const handleWeatherScroll = (e) => {
@@ -668,7 +694,15 @@ export default function DashboardHomePage() {
                 </div>
         
         {/* Weather & Day Overview Widget */}
-        <div className="glass-panel weather-widget pc-weather-widget" style={{ padding: '1.5rem', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(37, 99, 235, 0.05))', border: '1px solid rgba(59, 130, 246, 0.2)', minWidth: 0, textAlign: 'center', position: 'relative' }}>
+        <div
+            className="glass-panel weather-widget pc-weather-widget"
+            onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth < 1024 && weatherData?.hourly?.length > 0) {
+                    setShowWeatherModal(true);
+                }
+            }}
+            style={{ padding: '1.5rem', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(37, 99, 235, 0.05))', border: '1px solid rgba(59, 130, 246, 0.2)', minWidth: 0, textAlign: 'center', position: 'relative' }}
+        >
             {weatherData ? (
                 <div className="weather-inner-wrapper" style={{ position: 'relative', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '80px' }}>
                     
@@ -953,6 +987,241 @@ export default function DashboardHomePage() {
             </div>
         </div>
         <DashboardReminders isOpen={showRemindersModal} onClose={() => setShowRemindersModal(false)} />
+        {showWeatherModal && weatherData && typeof document !== 'undefined' && createPortal(
+            <div
+                onClick={() => setShowWeatherModal(false)}
+                style={{
+                    position: 'fixed',
+                    inset: 0,
+                    background: 'rgba(0, 0, 0, 0.72)',
+                    backdropFilter: 'blur(6px)',
+                    zIndex: 9999,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '1rem',
+                    animation: 'weatherFadeIn 0.18s ease-out'
+                }}
+            >
+                <style>{`
+                    @keyframes weatherFadeIn {
+                        from { opacity: 0; }
+                        to { opacity: 1; }
+                    }
+                    @keyframes weatherPopIn {
+                        from { opacity: 0; transform: scale(0.94) translateY(8px); }
+                        to { opacity: 1; transform: scale(1) translateY(0); }
+                    }
+                `}</style>
+                <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        width: '100%',
+                        maxWidth: '380px',
+                        maxHeight: '78vh',
+                        background: 'linear-gradient(160deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98))',
+                        border: '1px solid rgba(59, 130, 246, 0.3)',
+                        borderRadius: '20px',
+                        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        animation: 'weatherPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                    }}
+                >
+                    <div style={{
+                        padding: '1rem 1.25rem',
+                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.75rem'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                            <img src={`https://openweathermap.org/img/wn/${weatherData.icon}@2x.png`} alt="weather" style={{ width: '40px', height: '40px' }} />
+                            <div>
+                                <div style={{ fontSize: '1.05rem', fontWeight: '700', color: 'white', lineHeight: 1.2 }}>
+                                    {Math.round(weatherData.temp)}° • Hourly Forecast
+                                </div>
+                                <div style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'capitalize', marginTop: '0.15rem' }}>
+                                    {weatherData.description}
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowWeatherModal(false)}
+                            aria-label="Close forecast"
+                            style={{
+                                background: 'rgba(255, 255, 255, 0.08)',
+                                border: 'none',
+                                color: 'rgba(255, 255, 255, 0.75)',
+                                width: '30px',
+                                height: '30px',
+                                borderRadius: '50%',
+                                cursor: 'pointer',
+                                fontSize: '1.1rem',
+                                lineHeight: 1,
+                                flexShrink: 0
+                            }}
+                        >
+                            ×
+                        </button>
+                    </div>
+                    <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                        {weatherData.hourly?.map((hour, idx) => (
+                            <div
+                                key={idx}
+                                style={{
+                                    padding: '0.75rem 1.25rem',
+                                    borderBottom: idx === weatherData.hourly.length - 1 ? 'none' : '1px solid rgba(255, 255, 255, 0.06)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between'
+                                }}
+                            >
+                                <span style={{ fontSize: '0.9rem', fontWeight: '600', color: 'rgba(255, 255, 255, 0.85)' }}>
+                                    {hour.time}
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                    <img src={`https://openweathermap.org/img/wn/${hour.icon}.png`} alt="icon" style={{ width: '32px', height: '32px' }} />
+                                    <span style={{ fontSize: '1rem', fontWeight: '700', color: 'white', minWidth: '36px', textAlign: 'right' }}>
+                                        {Math.round(hour.temp)}°
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>,
+            document.body
+        )}
+        {unseenAnnouncements.length > 0 && typeof document !== 'undefined' && createPortal(
+            <div
+                onClick={dismissAnnouncements}
+                style={{
+                    position: 'fixed',
+                    inset: 0,
+                    background: 'rgba(0, 0, 0, 0.72)',
+                    backdropFilter: 'blur(6px)',
+                    zIndex: 9999,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '1rem',
+                    animation: 'annFadeIn 0.18s ease-out'
+                }}
+            >
+                <style>{`
+                    @keyframes annFadeIn {
+                        from { opacity: 0; }
+                        to { opacity: 1; }
+                    }
+                    @keyframes annPopIn {
+                        from { opacity: 0; transform: scale(0.94) translateY(8px); }
+                        to { opacity: 1; transform: scale(1) translateY(0); }
+                    }
+                `}</style>
+                <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        width: '100%',
+                        maxWidth: '420px',
+                        maxHeight: '78vh',
+                        background: 'linear-gradient(160deg, rgba(30, 41, 59, 0.98), rgba(15, 23, 42, 0.98))',
+                        border: '1px solid rgba(59, 130, 246, 0.3)',
+                        borderRadius: '20px',
+                        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        animation: 'annPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                    }}
+                >
+                    <div style={{
+                        padding: '1rem 1.25rem',
+                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.75rem'
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0"></path>
+                            </svg>
+                            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '700', color: 'white' }}>
+                                Announcements
+                            </h3>
+                            <span style={{
+                                fontSize: '0.72rem',
+                                fontWeight: '700',
+                                padding: '0.15rem 0.5rem',
+                                borderRadius: '999px',
+                                background: 'rgba(59, 130, 246, 0.2)',
+                                color: '#93c5fd'
+                            }}>
+                                {unseenAnnouncements.length}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={dismissAnnouncements}
+                            aria-label="Close announcements"
+                            style={{
+                                background: 'rgba(255, 255, 255, 0.08)',
+                                border: 'none',
+                                color: 'rgba(255, 255, 255, 0.75)',
+                                width: '30px',
+                                height: '30px',
+                                borderRadius: '50%',
+                                cursor: 'pointer',
+                                fontSize: '1.1rem',
+                                lineHeight: 1
+                            }}
+                        >
+                            ×
+                        </button>
+                    </div>
+
+                    <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                        {unseenAnnouncements.map((ann, idx) => (
+                            <div
+                                key={ann.id}
+                                style={{
+                                    padding: '1rem 1.25rem',
+                                    borderBottom: idx === unseenAnnouncements.length - 1 ? 'none' : '1px solid rgba(255, 255, 255, 0.06)'
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem', flexWrap: 'wrap' }}>
+                                    <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: '#eff6ff' }}>{ann.title}</h4>
+                                    {ann.roleTarget && ann.roleTarget !== 'ALL' && (
+                                        <span style={{ fontSize: '0.65rem', background: 'rgba(59, 130, 246, 0.2)', padding: '0.12rem 0.45rem', borderRadius: '4px', color: '#93c5fd', fontWeight: '600' }}>
+                                            {ann.roleTarget}
+                                        </span>
+                                    )}
+                                </div>
+                                <p style={{ color: 'rgba(255, 255, 255, 0.72)', fontSize: '0.85rem', lineHeight: '1.45', margin: 0, whiteSpace: 'pre-wrap' }}>
+                                    {ann.content}
+                                </p>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div style={{ padding: '0.85rem 1.25rem', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                            type="button"
+                            onClick={dismissAnnouncements}
+                            className="btn-primary"
+                            style={{ padding: '0.5rem 1.15rem', borderRadius: '10px', fontSize: '0.85rem', fontWeight: '700' }}
+                        >
+                            Got it
+                        </button>
+                    </div>
+                </div>
+            </div>,
+            document.body
+        )}
     </main>
     );
 }

@@ -316,49 +316,60 @@ export default function GradesPage() {
                          </table>
                      </div>
 
-                     <div className="responsive-grid mobile-view">
-                         {grouped[sem].map((subj, idx) => (
-                             <div key={idx} className="glass-panel" style={{ padding: '1.25rem' }}>
-                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                                     <div style={{ flex: 1, paddingRight: '1rem' }}>
-                                         <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.4', marginBottom: '0.25rem' }}>{formatSubjectName(subj.desc)}</h3>
-                                         <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>{subj.code} • {subj.category || 'Course'}</span>
-                                     </div>
-                                     <div style={{ textAlign: 'right' }}>
+                     <div className="mobile-view" style={{ width: '100%', flexDirection: 'column' }}>
+                         <div className="glass-panel" style={{ padding: '0', overflow: 'hidden', width: '100%' }}>
+                             {grouped[sem].map((subj, idx) => (
+                                 <div key={idx} style={{
+                                     padding: '1.25rem',
+                                     borderBottom: idx === grouped[sem].length - 1 ? 'none' : '1px solid var(--glass-border)',
+                                     display: 'flex',
+                                     flexDirection: 'column',
+                                     gap: '0.85rem'
+                                 }}>
+                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                                         <div style={{ flex: 1, minWidth: 0 }}>
+                                             <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'white', lineHeight: '1.35', margin: '0 0 0.2rem 0' }}>{formatSubjectName(subj.desc)}</h3>
+                                             <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.5)' }}>{subj.code} • {subj.category || 'Course'}</span>
+                                         </div>
                                          <div style={{ 
                                              display: 'inline-block',
-                                             background: subj.result === 'PASS' ? 'rgba(74, 222, 128, 0.2)' : 'rgba(239, 68, 68, 0.2)', 
+                                             background: subj.result === 'PASS' ? 'rgba(74, 222, 128, 0.18)' : 'rgba(239, 68, 68, 0.18)', 
                                              color: subj.result === 'PASS' ? '#4ade80' : '#ef4444',
-                                             padding: '0.3rem 0.6rem', 
+                                             padding: '0.25rem 0.6rem', 
                                              borderRadius: '8px', 
-                                             fontSize: '1rem', 
-                                             fontWeight: '800' 
+                                             fontSize: '0.95rem', 
+                                             fontWeight: '800',
+                                             flexShrink: 0
                                          }}>
                                              {subj.grade}
                                          </div>
                                      </div>
+
+                                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '0.35rem' }}>
+                                         <div>
+                                             <div style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.45)' }}>Credits</div>
+                                             <div style={{ fontSize: '0.86rem', fontWeight: '600', color: 'var(--primary)', marginTop: '0.15rem' }}>{subj.credit}</div>
+                                         </div>
+                                         <div style={{ textAlign: 'center' }}>
+                                             <div style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.45)' }}>Internal</div>
+                                             <div style={{ fontSize: '0.86rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.15rem' }}>{subj.internal}</div>
+                                         </div>
+                                         <div style={{ textAlign: 'center' }}>
+                                             <div style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.45)' }}>External</div>
+                                             <div style={{ fontSize: '0.86rem', fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginTop: '0.15rem' }}>{subj.external}</div>
+                                         </div>
+                                         <div style={{ textAlign: 'center' }}>
+                                             <div style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.45)' }}>Total</div>
+                                             <div style={{ fontSize: '0.86rem', fontWeight: '800', color: '#60a5fa', marginTop: '0.15rem' }}>{subj.total}</div>
+                                         </div>
+                                         <div style={{ textAlign: 'right' }}>
+                                             <div style={{ fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'rgba(255,255,255,0.45)' }}>Points</div>
+                                             <div style={{ fontSize: '0.86rem', fontWeight: '700', color: '#facc15', marginTop: '0.15rem' }}>{subj.points}</div>
+                                         </div>
+                                     </div>
                                  </div>
-    
-                                 <div style={{ display: 'flex', justifyContent: 'space-between', background: 'rgba(0,0,0,0.2)', padding: '0.75rem', borderRadius: '8px' }}>
-                                     <div style={{ textAlign: 'center' }}>
-                                         <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Internal</div>
-                                         <div style={{ fontSize: '1rem', fontWeight: '600' }}>{subj.internal}</div>
-                                     </div>
-                                     <div style={{ textAlign: 'center' }}>
-                                         <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>External</div>
-                                         <div style={{ fontSize: '1rem', fontWeight: '600' }}>{subj.external}</div>
-                                     </div>
-                                     <div style={{ textAlign: 'center' }}>
-                                         <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Total</div>
-                                         <div style={{ fontSize: '1rem', fontWeight: '800', color: 'var(--primary)' }}>{subj.total}</div>
-                                     </div>
-                                     <div style={{ textAlign: 'center' }}>
-                                         <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: '0.25rem' }}>Points</div>
-                                         <div style={{ fontSize: '1rem', fontWeight: '600', color: '#facc15' }}>{subj.points}</div>
-                                     </div>
-                                 </div>
-                             </div>
-                         ))}
+                             ))}
+                         </div>
                      </div>
                  </div>
              ))}
